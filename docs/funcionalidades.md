@@ -1,6 +1,6 @@
 # DMaker: o que o editor faz
 
-_Atualizado em 11/11/2026 · versão 3_
+_Atualizado em 28/11/2026 · versão 3_
 
 O DMaker monta, legenda, narra, dubla e finaliza vídeos curtos para redes sociais, e também edita áudio. Você pede o que quer por uma tela, por comandos ou conversando com uma IA.
 
@@ -150,3 +150,22 @@ O DMaker também é um editor de áudio, com as funções e os nomes que quem us
 - **Instaladores para Windows e Linux:** instalam sem internet e sem senha de administrador. Atualizar por cima mantém os seus projetos e as suas vozes.
 
 O instalador já traz o que é preciso para legendas, voz, separação de voz e recorte de pessoa. O modelo de linguagem usado na tradução da dublagem e no agente local é gratuito e baixado à parte, uma vez. Os plugins LV2 pedem um componente extra.
+
+## Em teste, ainda não disponível
+
+O que está nesta seção já funciona e está em teste, mas **não faz parte da versão lançada**. Pode mudar antes de sair.
+
+- **Personas:** personagens cadastrados que falam no vídeo, cada um com nome, aparência e voz, para reaproveitar em qualquer projeto.
+- **Três tipos:** ilustrada em 2D, personagem 3D ou realista, em que uma foto da pessoa ganha fala e movimento no rosto.
+- **Personagens prontos:** três para começar a usar, dois ilustrados e um em 3D, além dos que você cria.
+- **Aparência sob medida:** na persona ilustrada você escolhe a cor da pele, do cabelo, dos olhos e da roupa, e o corte do cabelo.
+- **Fala com a boca no tempo:** a persona diz o texto que você escrever, na voz dela, ou acompanha um áudio seu, com a boca seguindo as palavras em português.
+- **Expressões e gestos:** as personas ilustrada e 3D piscam, mexem a cabeça, ficam alegres, tristes ou surpresas e fazem gestos como acenar, concordar e negar. A 3D faz também gestos de mão, como joinha, apontar e dar de ombros.
+- **Persona realista:** anima o rosto da foto conforme a fala. Mantém a expressão da foto e não faz gestos.
+- **Tela cheia:** a persona ocupa o vídeo inteiro, sobre uma cor, uma imagem ou um vídeo de fundo.
+- **No canto:** a persona fala por cima do seu vídeo, num quadro reto, arredondado ou redondo; a ilustrada e a 3D também podem ficar soltas, sem quadro. A fala dela entra no som do vídeo e na legenda.
+- **Tela de personas:** cria, edita e apaga personas, mostra uma prévia curta dela falando e a coloca num projeto.
+- **No seu computador:** as personas funcionam sem internet e sem placa de vídeo dedicada.
+- **Tempo de render:** personas demoram para renderizar, e o editor mostra a estimativa da realista antes de começar. Num notebook sem placa de vídeo dedicada, uma fala de meio minuto levou de 20 minutos (ilustrada) a cerca de uma hora (realista). Refazer o vídeo sem mudar a fala é bem mais rápido.
+
+O personagem 3D e a persona realista pedem uma instalação a mais, feita uma vez; a da realista é a maior, com cerca de 2,3 GB. Para a persona realista, você precisa ter o direito de usar a imagem da pessoa da foto.
