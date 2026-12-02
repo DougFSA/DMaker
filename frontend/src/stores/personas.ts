@@ -3,6 +3,10 @@ import { computed, reactive, ref } from 'vue'
 import {
   api,
   errorMessage,
+  type GeneratedImage,
+  type ImageEstimate,
+  type ImageJobResult,
+  type ImageRequest,
   type Persona,
   type PersonaChanges,
   type PersonaDraft,
@@ -31,6 +35,10 @@ export const usePersonasStore = defineStore('personas', () => {
   const previews = reactive<Record<string, JobRun<PersonaPreviewResult>>>({})
   const previewResults = ref<Record<string, PersonaPreviewResult>>({})
   const estimates = ref<Record<string, PersonaEstimate>>({})
+  // A foto gerada pela descrição (DMK-80): um job só por vez, as miniaturas dele e a estimativa antes de começar.
+  const imageRun = createJobRun<ImageJobResult>()
+  const imageEstimate = ref<ImageEstimate | null>(null)
+  const generatedImages = ref<GeneratedImage[]>([])
 
   const builtin = computed(() => personas.value.filter((persona) => persona.builtin))
   const mine = computed(() => personas.value.filter((persona) => !persona.builtin))
@@ -75,6 +83,39 @@ export const usePersonasStore = defineStore('personas', () => {
     try {
       const created = await api.personas.createRealistic(name, voice, photo)
       toasts.push({ tone: 'success', title: 'Persona criada', description: created.name })
+      await load()
+      return created
+    } catch (error) {
+      toasts.push({ tone: 'error', title: 'Não consegui criar a persona', description: errorMessage(error) })
+      return null
+    } finally {
+      saving.value = false
+    }
+  }
+
+  /** Pede o tempo da geração (e o que falta instalar) antes de começar; falhar aqui só some a frase. */
+  async function loadImageEstimate(request: ImageRequest): Promise<void> {
+    try {
+      imageEstimate.value = await api.images.estimate(request)
+    } catch {
+      imageEstimate.value = null
+    }
+  }
+
+  /** Gera as imagens da descrição e guarda as miniaturas quando o job acaba; o erro fica em `imageRun.error`. */
+  async function generateImages(request: ImageRequest): Promise<void> {
+    generatedImages.value = []
+    const result = await imageRun.run(() => api.images.generate(request))
+    if (result) generatedImages.value = result.images
+  }
+
+  /** Cria a persona realista com a imagem escolhida entre as geradas; a mensagem do servidor vai no aviso. */
+  async function createRealisticFromImage(name: string, voice: string | null, image: string): Promise<Persona | null> {
+    saving.value = true
+    try {
+      const created = await api.images.createRealisticFromImage(name, voice, image)
+      toasts.push({ tone: 'success', title: 'Persona criada', description: created.name })
+      generatedImages.value = []
       await load()
       return created
     } catch (error) {
@@ -161,6 +202,9 @@ export const usePersonasStore = defineStore('personas', () => {
     previews,
     previewResults,
     estimates,
+    imageRun,
+    imageEstimate,
+    generatedImages,
     builtin,
     mine,
     engineOf,
@@ -168,6 +212,9 @@ export const usePersonasStore = defineStore('personas', () => {
     create,
     createRealistic,
     loadEstimate,
+    loadImageEstimate,
+    generateImages,
+    createRealisticFromImage,
     update,
     remove,
     use,

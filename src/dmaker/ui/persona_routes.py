@@ -62,6 +62,14 @@ class UseRequest(BaseModel):
     start: float = Field(0.0, ge=0)
 
 
+class RealisticFromImage(BaseModel):
+    """A persona realista cuja foto é uma das imagens geradas pela descrição (a chave vem do job de geração)."""
+
+    name: str = Field(min_length=1, max_length=80)
+    image: str = Field(min_length=1, max_length=64)
+    voice: str | None = None
+
+
 class PreviewRequest(BaseModel):
     phrase: str = Field(default="", max_length=MAX_PHRASE_CHARS)
 
@@ -138,6 +146,22 @@ def build_persona_router(jobs: JobManager) -> APIRouter:
                 )
             except (PersonaEngineError, ValueError) as exc:
                 raise _http(exc) from exc
+        return _with_photo_url(created)
+
+    @router.post("/realistic/from-image")
+    def create_realistic_from_image(body: RealisticFromImage, library: Library) -> dict:
+        """Cria a persona realista com uma das imagens geradas pela descrição como foto (o PNG leva a marca de IA)."""
+        from ..pipeline.image_generation import find_cached
+
+        path = find_cached(body.image)
+        if path is None:
+            raise HTTPException(status_code=404, detail="Esta imagem não está no cache; gere de novo.")
+        try:
+            created = service.create_persona(
+                body.name, "realistic", body.voice or None, library=library, photo=path
+            )
+        except (PersonaEngineError, ValueError) as exc:
+            raise _http(exc) from exc
         return _with_photo_url(created)
 
     @router.get("/{persona_id}/photo")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approximateDuration, CAPABILITY_LABELS, capabilityLabel, capabilityList, capabilitySummary, previewEstimateText } from './personas'
+import { approximateDuration, CAPABILITY_LABELS, capabilityLabel, capabilityList, capabilitySummary, imageEstimateText, previewEstimateText } from './personas'
 
 const GESTURES_2D = ['nod', 'shake', 'tilt', 'wave']
 const GESTURES_3D = ['nod', 'shake', 'tilt', 'wave', 'handup', 'index', 'ok', 'thumbup', 'thumbdown', 'side', 'shrug']
@@ -40,5 +40,23 @@ describe('a estimativa da prévia', () => {
   it('a realista só tem a expressão da foto', () => {
     expect(capabilitySummary('realistic', ['neutral'], [])).toBe('Só a expressão da foto; sem gestos.')
     expect(capabilitySummary('2d', ['neutral'], ['nod'])).toBe('Expressões: neutra (neutral). Gestos: sim com a cabeça (nod).')
+  })
+})
+
+describe('imageEstimateText', () => {
+  const ready = { seconds: 700, images: 2, cached: 0, device_label: 'GPU integrada', unavailable: null }
+
+  it('diz quanto leva e onde, ou fica vazia sem estimativa', () => {
+    expect(imageEstimateText(null)).toBe('')
+    expect(imageEstimateText(ready)).toBe('Leva uns 12 min neste computador (GPU integrada), com ele livre. Pode deixar rodando.')
+  })
+
+  it('o que falta instalar vem em português no lugar do tempo', () => {
+    const message = 'O modelo ainda não foi baixado. Baixe com `dmaker models download gerador-imagem`.'
+    expect(imageEstimateText({ ...ready, unavailable: message })).toBe(message)
+  })
+
+  it('o que já está no cache aparece na hora', () => {
+    expect(imageEstimateText({ ...ready, images: 0, cached: 2, seconds: 0 })).toContain('já foram geradas')
   })
 })

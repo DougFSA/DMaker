@@ -44,6 +44,7 @@ from .audio_routes import audio_catalog, build_audio_router
 from .autocut_routes import build_autocut_router
 from .batch_routes import build_batch_router
 from .dub_routes import build_dub_router
+from .image_routes import build_image_router
 from .infographic_routes import build_infographics_router
 from .look_routes import build_looks_router
 from .models_routes import build_models_router
@@ -79,6 +80,7 @@ preview_audio_tasks = PreviewAudioTasks()
 instant_frame_tasks = InstantFrameTasks()
 app.include_router(build_voice_router(jobs))
 app.include_router(build_persona_router(jobs))
+app.include_router(build_image_router(jobs))
 app.include_router(build_queue_router())
 app.include_router(build_speech_router(jobs))
 app.include_router(build_dub_router(jobs))

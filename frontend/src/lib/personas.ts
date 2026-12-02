@@ -53,6 +53,10 @@ export const KIND_LABELS: Record<PersonaKind, string> = {
 
 export const PHOTO_RIGHTS_NOTICE = 'Use só foto sua ou de quem autorizou o uso da imagem.'
 
+/** O aviso da foto gerada: a imagem é de uma pessoa que não existe, e descrever alguém real é usar a imagem dele. */
+export const GENERATED_PHOTO_NOTICE =
+  'Descreva uma pessoa inventada: não descreva uma pessoa real. A imagem sai marcada como gerada por IA.'
+
 /** Os nomes em português das expressões e dos gestos dos dois motores; a chave é o identificador da spec. */
 export const CAPABILITY_LABELS: Record<string, string> = {
   neutral: 'neutra',
@@ -101,6 +105,16 @@ export function previewEstimateText(estimate: { seconds: number | null; device_l
   if (!estimate || estimate.seconds === null) return ''
   const where = estimate.device_label ? ` (${estimate.device_label})` : ''
   return `A prévia leva ${approximateDuration(estimate.seconds)} neste computador${where}, com ele livre.`
+}
+
+/** A frase ao lado do botão de gerar a foto; vazia sem estimativa. Diz o que falta quando o gerador não está pronto. */
+export function imageEstimateText(
+  estimate: { seconds: number; images: number; cached: number; device_label: string; unavailable: string | null } | null | undefined,
+): string {
+  if (!estimate) return ''
+  if (estimate.unavailable) return estimate.unavailable
+  if (estimate.images === 0) return 'Estas imagens já foram geradas: aparecem na hora, sem gerar de novo.'
+  return `Leva ${approximateDuration(estimate.seconds)} neste computador (${estimate.device_label}), com ele livre. Pode deixar rodando.`
 }
 
 export function appearanceFields(kind: PersonaKind): AppearanceField[] {

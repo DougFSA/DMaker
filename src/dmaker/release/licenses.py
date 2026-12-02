@@ -109,9 +109,35 @@ COMMON_ITEMS: tuple[LicenseItem, ...] = (
         "OpenVINO (o pacote openvino, sem o openvino-telemetry)",
         "Apache-2.0",
         True,
-        "https://github.com/openvinotoolkit/openvino ; extra persona-realista do pip",
-        "Roda o warp e o decoder da persona realista na GPU integrada Intel. O openvino-telemetry não é instalado: "
-        "nada vai para a rede.",
+        "https://github.com/openvinotoolkit/openvino ; extras persona-realista e imagem do pip",
+        "Roda o warp e o decoder da persona realista e o gerador de imagem na GPU integrada Intel. O "
+        "openvino-telemetry não é instalado: nada vai para a rede.",
+    ),
+    LicenseItem(
+        "OpenVINO GenAI e OpenVINO Tokenizers (os pacotes openvino-genai e openvino-tokenizers)",
+        "Apache-2.0",
+        True,
+        "https://github.com/openvinotoolkit/openvino.genai ; https://github.com/openvinotoolkit/openvino_tokenizers ; "
+        "extra imagem do pip",
+        "Carregam o gerador de imagem e o tokenizador do codificador de texto, na versão 2026.5, a mesma do OpenVINO.",
+    ),
+    LicenseItem(
+        "Pesos do FLUX.2 klein 4B (gerador de imagem), int4 em OpenVINO",
+        "Apache-2.0",
+        True,
+        "https://huggingface.co/OpenVINO/FLUX.2-klein-4B-int4-ov (revisão bbe14e71af1b35e23613fc50cefe669ba90bdb81) ; "
+        "original: https://huggingface.co/black-forest-labs/FLUX.2-klein-4B (LICENSE.md)",
+        "Não vão no pacote nem no git: o `dmaker models download gerador-imagem` baixa 4,4 GB para cache/models, da "
+        "revisão fixada. O original é do Black Forest Labs, com licença Apache-2.0 (o LICENSE.md do repositório é o "
+        "texto da Apache 2.0); a Intel só converteu para o OpenVINO e comprimiu os pesos para int4. As imagens "
+        "geradas saem marcadas como feitas por IA, nos metadados do PNG.",
+    ),
+    LicenseItem(
+        "Qwen3 4B (codificador de texto que vem dentro do pacote do FLUX.2 klein)",
+        "Apache-2.0",
+        True,
+        "https://huggingface.co/Qwen/Qwen3-4B (licença em https://huggingface.co/Qwen/Qwen3-4B/blob/main/LICENSE)",
+        "Do Alibaba Cloud (Qwen). Vem dentro da pasta text_encoder do mesmo download do gerador de imagem, também em int4.",
     ),
     LicenseItem(
         "opencv-python-headless",

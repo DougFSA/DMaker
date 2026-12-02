@@ -2535,6 +2535,65 @@ def remove_persona(persona_id: str) -> dict:
     return {"removed": persona_id}
 
 
+@server.tool(
+    description=(
+        "Gera uma imagem a partir de uma descrição em texto, no computador e sem internet (FLUX.2 klein 4B no vídeo "
+        "integrado Intel; precisa do extra `imagem` e de `dmaker models download gerador-imagem`). Leva minutos por "
+        "imagem (a primeira carga do modelo, mais): devolve job_id para consultar com job_status, que mostra o "
+        "progresso por passo; `wait_seconds` espera um pouco pelo resultado. `format`: 9:16, 1:1, 4:5 ou 16:9 "
+        "(perto de 1 megapixel). `portrait=true` põe a descrição no molde do retrato da persona realista (de "
+        "frente, cintura para cima, luz uniforme): use para a foto de uma persona realista (create_persona, kind "
+        "realistic, photo = o caminho devolvido). `variations` de 1 a 4 (as sementes seguem a partir de `seed`). A "
+        "mesma geração volta do cache na hora. Todo PNG leva nos metadados que foi gerado por IA, o modelo, a "
+        "semente, os passos e a descrição; não descreva uma pessoa real. `output_dir`: pasta da cópia (padrão output/imagens)."
+    )
+)
+def generate_image(
+    description: str,
+    format: str = "9:16",
+    portrait: bool = False,
+    seed: int = 1,
+    variations: int = 1,
+    steps: int = 4,
+    output_dir: str | None = None,
+    wait_seconds: float = 0,
+) -> dict:
+    from .domain.image_generation import ImageRequestError
+    from .media.image_generator import OpenVinoImageGenerator
+    from .pipeline.image_generation import (
+        ImageOrder,
+        describe_estimate,
+        estimate,
+        image_job_work,
+        unavailable_reason,
+    )
+
+    order = ImageOrder(description, format, portrait, seed, variations, steps)
+    generator = OpenVinoImageGenerator()
+    try:
+        time_estimate, cached = estimate(order, generator)
+    except ImageRequestError as exc:
+        raise ValueError(str(exc)) from exc
+    if time_estimate.images:
+        reason = unavailable_reason()
+        if reason:
+            raise ValueError(reason)
+    folder = Path(output_dir) if output_dir else config.OUTPUT_DIR / "imagens"
+    job = jobs.start(
+        "gerar imagem a partir de uma descrição",
+        lambda job: image_job_work(job, order, folder, generator),
+        meta={"cancellable": True},
+    )
+    jobs.wait(job, wait_seconds)
+    return {
+        **job.snapshot(),
+        "estimate": describe_estimate(time_estimate, generator.has_gpu()),
+        "estimate_seconds": round(time_estimate.total_seconds),
+        "from_cache": cached,
+        "result": job.result,
+    }
+
+
 def _voice_library():
     from .voice.library import VoiceLibrary
 

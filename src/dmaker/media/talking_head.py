@@ -20,6 +20,7 @@ from typing import Protocol
 
 from .. import config
 from .ditto_worker import WorkerArguments
+from .gpu_lock import gpu_lock_path
 
 TALKING_HEAD_FPS = 25  # o ditto desenha a 25 quadros por segundo
 DEFAULT_STEPS = 15  # passos da difusão: 15 dão a mesma imagem de 50 para o olho e custam menos de um terço
@@ -195,7 +196,7 @@ class DittoTalkingHead:
     ) -> Iterator[bytes]:
         from ..pipeline.filelock import FileLock
 
-        lock = FileLock(config.CACHE_DIR / "ditto.lock")
+        lock = FileLock(gpu_lock_path())
         low_memory = low_memory_warning(free_memory_gb())
         if low_memory:
             warn(low_memory)
