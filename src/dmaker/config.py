@@ -128,6 +128,12 @@ SPECTROGRAM_DIR = (
 )  # imagens PNG do espectrograma do painel Áudio, por trecho da grade
 VOICE_CACHE_DIR = CACHE_DIR / "voice"
 STEMS_DIR = CACHE_DIR / "stems"  # voz e fundo separados (isolamento vocal), por trecho de arquivo
+IMAGES_DIR = (
+    CACHE_DIR / "images"
+)  # imagens geradas a partir de uma descrição (DMK-80), um PNG por conteúdo: refazer o mesmo pedido não gera de novo
+OPENVINO_CACHE_DIR = (
+    CACHE_DIR / "openvino"
+)  # kernels que o OpenVINO compila para a GPU na primeira carga do gerador de imagem (ocupa GBs; recompilar leva minutos)
 # Voz usada quando a narração não escolhe uma. Vazio (padrão) é a voz automática do OmniVoice; defina
 # DMAKER_DEFAULT_VOICE=dora para um rascunho rápido com o Kokoro, por exemplo.
 DEFAULT_VOICE_ID = os.environ.get("DMAKER_DEFAULT_VOICE") or None

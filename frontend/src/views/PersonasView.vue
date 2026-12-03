@@ -12,6 +12,7 @@ import AppCard from '@/components/ui/AppCard.vue'
 import FileUpload from '@/components/ui/FileUpload.vue'
 import AppInput from '@/components/ui/AppInput.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
+import AppTextarea from '@/components/ui/AppTextarea.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import MediaPlayer from '@/components/ui/MediaPlayer.vue'
 import ProgressBar from '@/components/ui/ProgressBar.vue'
@@ -21,6 +22,8 @@ import {
   appearanceWithDefaults,
   capabilitySummary,
   defaultAppearance,
+  GENERATED_PHOTO_NOTICE,
+  imageEstimateText,
   KIND_LABELS,
   PHOTO_RIGHTS_NOTICE,
   previewEstimateText,
@@ -43,6 +46,12 @@ const useText = ref('')
 const usePlacement = ref<'segment' | 'overlay'>('segment')
 const projects = ref<{ value: string; label: string }[]>([])
 const photo = ref<File[]>([])
+// "Gerar a foto pela descrição": o texto, quantas opções e a que foi escolhida (a chave da imagem no servidor).
+const description = ref('')
+const variations = ref('2')
+const chosenImage = ref('')
+const MAX_DESCRIPTION = 1000
+const variationOptions = ['1', '2', '3', '4'].map((value) => ({ value, label: value === '1' ? '1 opção' : `${value} opções` }))
 
 const kindOptions = [
   { value: '2d', label: KIND_LABELS['2d'] },
@@ -58,8 +67,26 @@ const result = computed(() => (selected.value ? store.previewResults[selected.va
 const isRealistic = computed(() => kind.value === 'realistic')
 const needsPhoto = computed(() => isRealistic.value && !editing.value)
 const estimateText = computed(() => previewEstimateText(selected.value ? store.estimates[selected.value.id] : undefined))
-const canSave = computed(() => !!name.value.trim() && (!needsPhoto.value || photo.value.length > 0))
+const canSave = computed(
+  () => !!name.value.trim() && (!needsPhoto.value || photo.value.length > 0 || !!chosenImage.value),
+)
+const imageRequest = computed(() => ({
+  description: description.value.trim(),
+  portrait: true,
+  format: '9:16',
+  variations: Number(variations.value),
+}))
+const imageEstimateLine = computed(() => imageEstimateText(store.imageEstimate))
+const canGenerate = computed(() => !!description.value.trim() && !store.imageEstimate?.unavailable && !store.imageRun.running)
 let estimateTimer: ReturnType<typeof setTimeout> | undefined
+let imageEstimateTimer: ReturnType<typeof setTimeout> | undefined
+
+// A estimativa acompanha o que a pessoa digita, sem pedir a cada tecla.
+watch([description, variations, needsPhoto], () => {
+  clearTimeout(imageEstimateTimer)
+  if (!needsPhoto.value || !description.value.trim()) return
+  imageEstimateTimer = setTimeout(() => void store.loadImageEstimate(imageRequest.value), 400)
+})
 
 watch([selected, phrase], () => {
   clearTimeout(estimateTimer)
@@ -78,6 +105,7 @@ function startNew(): void {
   voice.value = ''
   appearance.value = defaultAppearance('2d')
   photo.value = []
+  chosenImage.value = ''
 }
 
 function edit(persona: Persona): void {
@@ -101,14 +129,24 @@ async function save(): Promise<void> {
     if (updated) edit(updated)
     return
   }
-  const created = needsPhoto.value
-    ? await store.createRealistic(name.value.trim(), chosenVoice, photo.value[0]!)
-    : await store.create({ name: name.value.trim(), kind: kind.value, voice: chosenVoice, appearance: appearance.value })
+  const created = chosenImage.value
+    ? await store.createRealisticFromImage(name.value.trim(), chosenVoice, chosenImage.value)
+    : needsPhoto.value
+      ? await store.createRealistic(name.value.trim(), chosenVoice, photo.value[0]!)
+      : await store.create({ name: name.value.trim(), kind: kind.value, voice: chosenVoice, appearance: appearance.value })
   if (created) {
     selectedId.value = created.id
     photo.value = []
+    chosenImage.value = ''
     edit(created)
   }
+}
+
+async function generatePhoto(): Promise<void> {
+  chosenImage.value = ''
+  await store.generateImages(imageRequest.value)
+  // com uma só opção a escolha já está feita; com várias, a pessoa olha e escolhe
+  if (store.generatedImages.length === 1) chosenImage.value = store.generatedImages[0]!.key
 }
 
 async function remove(persona: Persona): Promise<void> {
@@ -244,6 +282,58 @@ onMounted(async () => {
               hint="O lado menor precisa ter pelo menos 512 px. Rosto de frente, bem iluminado e sem óculos escuros."
             />
             <p class="personas__rights" role="note">{{ PHOTO_RIGHTS_NOTICE }}</p>
+
+            <fieldset class="generate" data-generate>
+              <legend>Ou gere a foto pela descrição</legend>
+              <p class="generate__note">
+                Roda neste computador, sem internet. Descreva o cabelo, os olhos, a idade e a roupa; o DMaker põe a pessoa de frente,
+                com a boca fechada e a luz uniforme, que é a foto que a persona anima melhor.
+              </p>
+              <AppTextarea
+                v-model="description"
+                label="Descrição da pessoa"
+                placeholder="loira jovem, olhos claros, rabo de cavalo"
+                :rows="3"
+                :maxlength="MAX_DESCRIPTION"
+              />
+              <p class="personas__rights" role="note">{{ GENERATED_PHOTO_NOTICE }}</p>
+              <AppSelect v-model="variations" label="Quantas opções" :options="variationOptions" />
+              <p v-if="imageEstimateLine" class="preview__estimate" :role="store.imageEstimate?.unavailable ? 'alert' : undefined" data-image-estimate>
+                {{ imageEstimateLine }}
+                <RouterLink v-if="store.imageEstimate?.unavailable" to="/modelos">Abrir a tela de Modelos</RouterLink>
+              </p>
+              <div class="form__actions">
+                <AppButton variant="primary" :loading="store.imageRun.running" :disabled="!canGenerate" data-generate-go @click="generatePhoto">
+                  Gerar a foto
+                </AppButton>
+                <AppButton v-if="store.imageRun.running" :loading="store.imageRun.cancelling" @click="store.imageRun.cancel()">
+                  Parar
+                </AppButton>
+              </div>
+              <div v-if="store.imageRun.running" class="preview__progress" data-generate-progress>
+                <ProgressBar :value="store.imageRun.percent" :label="store.imageRun.label || 'Gerando a foto'" />
+                <p>{{ store.imageRun.label }}</p>
+              </div>
+              <p v-if="store.imageRun.error" class="personas__error" role="alert">{{ store.imageRun.error }}</p>
+              <p v-if="store.imageRun.cancelled" class="generate__note">A geração foi parada.</p>
+              <div v-if="store.generatedImages.length > 0" class="choices" role="group" aria-label="Fotos geradas">
+                <button
+                  v-for="image in store.generatedImages"
+                  :key="image.key"
+                  type="button"
+                  class="choice"
+                  :class="{ 'choice--chosen': chosenImage === image.key }"
+                  :aria-pressed="chosenImage === image.key"
+                  :data-image="image.key"
+                  @click="chosenImage = image.key"
+                >
+                  <img :src="image.thumb_url" :alt="`Opção ${image.seed}`" />
+                </button>
+              </div>
+              <p v-if="store.generatedImages.length > 0" class="generate__note">
+                {{ chosenImage ? 'Foto escolhida: dê um nome e crie a persona.' : 'Escolha uma foto para a persona.' }}
+              </p>
+            </fieldset>
           </template>
 
           <fieldset v-if="fields.length > 0" class="appearance">
@@ -313,6 +403,45 @@ onMounted(async () => {
   color: var(--color-text-soft);
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+.generate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+
+.generate__note {
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.choice {
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  line-height: 0;
+}
+
+.choice img {
+  width: 8rem;
+  border-radius: var(--radius-md);
+}
+
+.choice--chosen {
+  border-color: var(--color-accent, var(--color-text));
 }
 
 .item__photo {

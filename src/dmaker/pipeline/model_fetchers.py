@@ -110,3 +110,13 @@ def fetch_persona3d(models_dir: Path, variant: str) -> None:
     from ..persona.avatar_files import MPFB_AVATAR
 
     ensure_file(models_dir / "persona3d", MPFB_AVATAR)
+
+
+def fetch_gerador_imagem(models_dir: Path, variant: str) -> None:
+    """O gerador de imagem (FLUX.2 klein int4 em OpenVINO) do Hugging Face, na revisão fixa, direto para a pasta do
+    modelo: `local_dir` guarda a revisão de cada arquivo e uma segunda chamada não baixa o que já está inteiro."""
+    from huggingface_hub import snapshot_download
+
+    from ..media.image_models import MODEL_FOLDER, REPO, REVISION
+
+    snapshot_download(repo_id=REPO, revision=REVISION, local_dir=str(models_dir / MODEL_FOLDER))

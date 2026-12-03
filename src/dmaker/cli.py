@@ -255,6 +255,9 @@ def doctor(
 
     console.print(f"  {escape(doctor_line())}")
     console.print(f"  {escape(realistic_doctor_line())}")
+    from .pipeline.image_generation import doctor_line as image_doctor_line
+
+    console.print(f"  {escape(image_doctor_line())}")
     try:
         import mcp  # noqa: F401
 
@@ -1367,6 +1370,20 @@ def clean(
     jobs: Annotated[
         bool, typer.Option(help="Apaga também cache/jobs (grafos, ASS, áudio de transcrição).")
     ] = False,
+    images: Annotated[
+        bool,
+        typer.Option(
+            "--images",
+            help="Apaga também as imagens geradas (cache/images): cada uma custa minutos para gerar de novo.",
+        ),
+    ] = False,
+    openvino: Annotated[
+        bool,
+        typer.Option(
+            "--openvino",
+            help="Apaga também o cache de compilação do OpenVINO (cache/openvino): a próxima carga do gerador de imagem compila de novo, minutos.",
+        ),
+    ] = False,
 ) -> None:
     """Limpa o cache de trechos intermediários (cache/mez), proxies de prévia (cache/proxy), formas de
     onda (cache/waveform), os espectrogramas (cache/spectrogram), o áudio da prévia da linha do tempo (cache/preview-audio), os itens de áudio com
@@ -1389,6 +1406,10 @@ def clean(
             shutil.rmtree(d)
     if jobs and config.JOBS_DIR.exists():
         shutil.rmtree(config.JOBS_DIR)
+    for flag, folder in ((images, config.IMAGES_DIR), (openvino, config.OPENVINO_CACHE_DIR)):
+        if flag and folder.exists():
+            n += sum(1 for _ in folder.iterdir())
+            shutil.rmtree(folder)
     config.ensure_dirs()
     console.print(f"[green]Cache limpo[/green] ({n} arquivos).")
 
@@ -5180,6 +5201,88 @@ def audio_punch_command(
         duration=round(status.duration, 6),
     )
     _run_wave_edit(spec, op, "Punch-in feito.")
+
+
+# ---------- imagens ----------
+
+image_app = typer.Typer(
+    help="Imagens geradas a partir de uma descrição, no computador e sem internet (precisa do extra `imagem` e do modelo).",
+    no_args_is_help=True,
+)
+app.add_typer(image_app, name="image")
+
+
+@image_app.command("generate")
+def image_generate(
+    description: Annotated[str, typer.Argument(help="O que a imagem mostra, em texto.")],
+    format: Annotated[
+        str, typer.Option("--format", help="Formato da imagem: 9:16, 1:1, 4:5, 16:9 (perto de 1 megapixel).")
+    ] = "9:16",
+    seed: Annotated[
+        int, typer.Option(help="Semente: a mesma descrição com a mesma semente dá a mesma imagem.")
+    ] = 1,
+    variations: Annotated[
+        int, typer.Option(help="Quantas imagens gerar (de 1 a 4; as sementes seguem em sequência).")
+    ] = 1,
+    portrait: Annotated[
+        bool,
+        typer.Option(
+            "--portrait",
+            help="Põe a descrição no molde do retrato da persona realista (de frente, cintura para cima, luz uniforme).",
+        ),
+    ] = False,
+    steps: Annotated[int, typer.Option(help="Passos da difusão (o modelo é destilado para 4).")] = 4,
+    out_dir: Annotated[
+        Path | None, typer.Option("--out-dir", help="Pasta de saída (padrão: output/imagens).")
+    ] = None,
+) -> None:
+    """Gera imagens a partir de uma descrição. Cada imagem leva minutos; a mesma geração volta do cache."""
+    from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
+
+    from .domain.image_generation import ImageRequestError
+    from .media.image_generator import ImageGenerationError, OpenVinoImageGenerator
+    from .pipeline.image_generation import (
+        ImageOrder,
+        describe_estimate,
+        estimate,
+        export_image,
+        generate_images,
+        unavailable_reason,
+    )
+
+    order = ImageOrder(description, format, portrait, seed, variations, steps)
+    generator = OpenVinoImageGenerator()
+    try:
+        time, cached = estimate(order, generator)
+        if time.images:
+            reason = unavailable_reason()
+            if reason:
+                _fail(escape(reason))  # o `.[imagem]` do pip não pode virar marcação do Rich
+        console.print(f"Estimativa: {describe_estimate(time, generator.has_gpu())}", highlight=False)
+        with Progress(
+            TextColumn("[cyan]{task.description}"),
+            BarColumn(),
+            TimeElapsedColumn(),
+            console=console,
+            transient=True,
+        ) as progress:
+            task = progress.add_task("gerando a imagem", total=1.0)
+            images = generate_images(
+                order,
+                generator,
+                on_progress=lambda fraction: progress.update(task, completed=fraction),
+                log=lambda message: progress.console.print(f"  {escape(message)}", highlight=False),
+                warn=lambda message: progress.console.print(f"  [yellow]{escape(message)}[/yellow]"),
+            )
+    except (ImageRequestError, ImageGenerationError, OSError) as exc:
+        _fail(escape(str(exc)))
+    folder = out_dir or config.OUTPUT_DIR / "imagens"
+    for image in images:
+        destination = export_image(image, folder)
+        origin = "do cache" if image.from_cache else "gerada"
+        console.print(
+            f"[green]Imagem {origin}:[/green] {destination}  (semente {image.seed})", highlight=False
+        )
 
 
 # ---------- modelos ----------

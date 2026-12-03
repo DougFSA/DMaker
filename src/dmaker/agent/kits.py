@@ -283,6 +283,7 @@ EXCLUDED_TOOLS: dict[str, str] = {
     "create_persona": "as personas ficam fora do kit do agente local nesta versão: o modelo pequeno ainda não as opera; o cadastro é feito por `dmaker persona`, pela tela Personas ou pelo Claude",
     "edit_persona": "as personas ficam fora do kit do agente local nesta versão: o modelo pequeno ainda não as opera; o cadastro é feito por `dmaker persona`, pela tela Personas ou pelo Claude",
     "remove_persona": "apaga um cadastro; só por comando explícito (`dmaker persona remove`)",
+    "generate_image": "gera imagem por IA, o que leva minutos por imagem e ocupa a GPU integrada; como as personas, fica fora do kit do agente local (use `dmaker image generate`, a tela Personas ou o Claude)",
     "dmaker_guide": "o guia inteiro não cabe no contexto de um modelo pequeno; vale o manual curto do kit",
     "spec_schema": "o esquema da spec é enorme; o agente edita por template e por edit_project",
     "save_project": "exige escrever a spec inteira à mão; o agente cria o projeto por new_from_template",
