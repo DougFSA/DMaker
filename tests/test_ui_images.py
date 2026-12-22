@@ -11,7 +11,7 @@ from PIL import Image
 
 from dmaker.persona.library import PersonaLibrary
 from dmaker.pipeline import image_generation as service
-from dmaker.ui import server
+from dmaker.ui import image_routes, server
 from dmaker.ui.image_routes import get_image_generator
 from dmaker.ui.persona_routes import get_persona_library
 
@@ -194,3 +194,90 @@ def test_a_generated_image_too_small_for_a_persona_is_refused_with_the_server_me
     key = client.get(f"/api/jobs/{job_id}").json()["result"]["images"][0]["key"]
     refused = client.post("/api/personas/realistic/from-image", json={"name": "Pequena", "image": key})
     assert refused.status_code == 400 and "512" in refused.json()["detail"]
+
+
+# ---------- a tradução da descrição (DMK-81) ----------
+
+
+@pytest.fixture
+def translator():
+    from .image_fakes import FakeTranslator
+
+    fake_translator = FakeTranslator(english="a young blonde woman with light eyes and a ponytail")
+    server.app.dependency_overrides[image_routes.get_description_translator] = lambda: fake_translator
+    yield fake_translator
+    server.app.dependency_overrides.pop(image_routes.get_description_translator, None)
+
+
+def test_translate_returns_the_english_the_model_and_whether_it_came_from_the_cache(client, translator):
+    first = client.post("/api/images/translate", json={"description": BODY["description"]}).json()
+    assert first["english"] == translator.english and first["translated"] is True
+    assert first["model"] == "gemma3:4b" and first["warning"] is None and first["from_cache"] is False
+    again = client.post("/api/images/translate", json={"description": BODY["description"]}).json()
+    assert again["from_cache"] is True and translator.received == [BODY["description"]]
+
+
+def test_translate_of_english_text_returns_null_and_no_warning(client, translator):
+    answer = client.post("/api/images/translate", json={"description": "a young woman with blue eyes"}).json()
+    assert answer["english"] is None and answer["translated"] is False and answer["warning"] is None
+    assert translator.received == []
+
+
+def test_translate_without_ollama_is_a_200_with_the_warning_and_a_bad_text_is_400_or_422(client):
+    answer = client.post("/api/images/translate", json={"description": BODY["description"]})
+    assert answer.status_code == 200
+    assert answer.json()["english"] is None and "Não deu para traduzir" in answer.json()["warning"]
+    assert client.post("/api/images/translate", json={"description": ""}).status_code == 422
+    assert client.post("/api/images/translate", json={"description": "x" * 1001}).status_code == 422
+    assert client.post("/api/images/translate", json={"description": "   "}).status_code == 400
+
+
+def test_the_estimate_never_calls_the_translator(client, translator):
+    client.post("/api/images/estimate", json=BODY)
+    assert translator.checks == 0 and translator.received == []
+
+
+def test_generate_uses_the_english_from_the_screen_as_it_is_and_marks_it_manual(
+    client, generator, translator
+):
+    body = {**BODY, "variations": 1, "english": "a blonde woman with light blue eyes"}
+    started = client.post("/api/images/generate", json=body).json()
+    assert (
+        started["english"] == "a blonde woman with light blue eyes" and started["translation_warning"] is None
+    )
+    job = wait_for(client, started["job_id"])
+    assert job["status"] == "done", job
+    assert generator.jobs[0].prompt.startswith(
+        "Photorealistic vertical portrait photograph of a blonde woman with light blue eyes,"
+    )
+    key = client.get(f"/api/jobs/{started['job_id']}").json()["result"]["images"][0]["key"]
+    meta = client.get(f"/api/images/{key}/metadata").json()
+    assert meta["description"] == BODY["description"] and meta["translator"] == "manual"
+    assert "light blue eyes" in meta["prompt"] and translator.checks == 0
+
+
+def test_generate_without_english_translates_on_the_server_like_the_cli(client, generator, translator):
+    started = client.post("/api/images/generate", json={**BODY, "variations": 1}).json()
+    assert started["english"] == translator.english
+    assert wait_for(client, started["job_id"])["status"] == "done"
+    assert translator.english in generator.jobs[0].prompt
+
+
+def test_generate_with_translate_false_sends_the_description_and_never_touches_the_translator(
+    client, generator, translator
+):
+    started = client.post("/api/images/generate", json={**BODY, "variations": 1, "translate": False}).json()
+    assert started["english"] is None and started["translation_warning"] is None
+    wait_for(client, started["job_id"])
+    assert BODY["description"] in generator.jobs[0].prompt and translator.checks == 0
+
+
+def test_generate_without_the_translator_warns_and_still_generates(client, generator):
+    started = client.post("/api/images/generate", json={**BODY, "variations": 1}).json()
+    assert started["english"] is None and "Não deu para traduzir" in started["translation_warning"]
+    assert wait_for(client, started["job_id"])["status"] == "done"
+    assert BODY["description"] in generator.jobs[0].prompt
+
+
+def test_an_english_text_over_the_limit_is_a_422(client):
+    assert client.post("/api/images/generate", json={**BODY, "english": "x" * 1001}).status_code == 422

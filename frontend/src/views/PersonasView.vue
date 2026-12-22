@@ -75,14 +75,21 @@ const imageRequest = computed(() => ({
   portrait: true,
   format: '9:16',
   variations: Number(variations.value),
+  english: store.imageEnglish.trim() || null,
 }))
 const imageEstimateLine = computed(() => imageEstimateText(store.imageEstimate))
-const canGenerate = computed(() => !!description.value.trim() && !store.imageEstimate?.unavailable && !store.imageRun.running)
+const canGenerate = computed(
+  () => !!description.value.trim() && !store.imageEstimate?.unavailable && !store.imageRun.running && !store.imageTranslating,
+)
+const canTranslate = computed(() => !!description.value.trim() && !store.imageTranslating && !store.imageRun.running)
 let estimateTimer: ReturnType<typeof setTimeout> | undefined
 let imageEstimateTimer: ReturnType<typeof setTimeout> | undefined
 
+// A tradução é do texto que estava na tela: mudar a descrição a deixa velha. Ela só roda no clique, nunca a cada tecla.
+watch(description, () => store.clearImageTranslation())
+
 // A estimativa acompanha o que a pessoa digita, sem pedir a cada tecla.
-watch([description, variations, needsPhoto], () => {
+watch([description, variations, needsPhoto, () => store.imageEnglish], () => {
   clearTimeout(imageEstimateTimer)
   if (!needsPhoto.value || !description.value.trim()) return
   imageEstimateTimer = setTimeout(() => void store.loadImageEstimate(imageRequest.value), 400)
@@ -296,6 +303,23 @@ onMounted(async () => {
                 :rows="3"
                 :maxlength="MAX_DESCRIPTION"
               />
+              <AppTextarea
+                v-model="store.imageEnglish"
+                label="Texto que vai ao modelo (em inglês)"
+                hint="O gerador acerta bem mais os detalhes em inglês. Clique em Traduzir, corrija à mão se quiser, ou deixe vazio: ao gerar, o DMaker traduz a descrição."
+                :rows="3"
+                :maxlength="MAX_DESCRIPTION"
+                data-english
+              />
+              <div class="form__actions">
+                <AppButton :loading="store.imageTranslating" :disabled="!canTranslate" data-translate @click="store.translateDescription(description.trim())">
+                  Traduzir
+                </AppButton>
+              </div>
+              <p v-if="store.imageTranslationNote" class="generate__note" data-translation-note>{{ store.imageTranslationNote }}</p>
+              <p v-if="store.imageTranslationWarning" class="personas__rights" role="note" data-translation-warning>
+                {{ store.imageTranslationWarning }}
+              </p>
               <p class="personas__rights" role="note">{{ GENERATED_PHOTO_NOTICE }}</p>
               <AppSelect v-model="variations" label="Quantas opções" :options="variationOptions" />
               <p v-if="imageEstimateLine" class="preview__estimate" :role="store.imageEstimate?.unavailable ? 'alert' : undefined" data-image-estimate>

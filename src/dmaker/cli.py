@@ -258,6 +258,9 @@ def doctor(
     from .pipeline.image_generation import doctor_line as image_doctor_line
 
     console.print(f"  {escape(image_doctor_line())}")
+    from .pipeline.image_generation import translation_doctor_line
+
+    console.print(f"  {escape(translation_doctor_line())}")
     try:
         import mcp  # noqa: F401
 
@@ -5235,6 +5238,21 @@ def image_generate(
     out_dir: Annotated[
         Path | None, typer.Option("--out-dir", help="Pasta de saída (padrão: output/imagens).")
     ] = None,
+    translate: Annotated[
+        bool,
+        typer.Option(
+            "--translate/--no-translate",
+            help="Traduz a descrição para o inglês antes de gerar (o gerador acerta bem mais os detalhes em inglês). "
+            "--no-translate manda o texto como veio.",
+        ),
+    ] = True,
+    english: Annotated[
+        str | None,
+        typer.Option(
+            "--english",
+            help="O texto em inglês já pronto: vai ao modelo como está, sem tradução (a descrição continua nos metadados).",
+        ),
+    ] = None,
 ) -> None:
     """Gera imagens a partir de uma descrição. Cada imagem leva minutos; a mesma geração volta do cache."""
     from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
@@ -5242,17 +5260,32 @@ def image_generate(
     from .domain.image_generation import ImageRequestError
     from .media.image_generator import ImageGenerationError, OpenVinoImageGenerator
     from .pipeline.image_generation import (
+        MANUAL_TRANSLATOR,
         ImageOrder,
         describe_estimate,
         estimate,
         export_image,
         generate_images,
+        resolve_english,
         unavailable_reason,
+        with_translation,
     )
 
-    order = ImageOrder(description, format, portrait, seed, variations, steps)
     generator = OpenVinoImageGenerator()
     try:
+        prepared = resolve_english(description, english, translate)
+        if prepared.english:
+            console.print(f"Texto em inglês: {escape(prepared.english)}", highlight=False)
+            if prepared.from_cache:
+                console.print("  a tradução veio do cache (o Ollama não foi chamado)", highlight=False)
+            elif prepared.model != MANUAL_TRANSLATOR:
+                console.print(
+                    f"  traduzido por {escape(str(prepared.model))} em {prepared.seconds:.1f} s",
+                    highlight=False,
+                )
+        if prepared.warning:
+            console.print(f"[yellow]{escape(prepared.warning)}[/yellow]")
+        order = with_translation(ImageOrder(description, format, portrait, seed, variations, steps), prepared)
         time, cached = estimate(order, generator)
         if time.images:
             reason = unavailable_reason()

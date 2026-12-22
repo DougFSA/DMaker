@@ -140,6 +140,10 @@ DEFAULT_VOICE_ID = os.environ.get("DMAKER_DEFAULT_VOICE") or None
 # Modelo do Ollama que traduz as falas da dublagem. gpt-oss:20b traduz bem e cabe nos 32 GB de RAM; em CPU é
 # lento (minutos por lote), então quem tiver outro modelo melhor ajusta por DMAKER_TRANSLATE_MODEL.
 TRANSLATE_MODEL = os.environ.get("DMAKER_TRANSLATE_MODEL") or "gpt-oss:20b"
+# Modelo do Ollama que traduz a descrição de uma imagem para o inglês antes de gerar (DMK-81). O gemma3:4b tem 3,4 GB e
+# sai da memória logo depois de responder; o gpt-oss:20b da dublagem (13 GB) não cabe junto do gerador de imagem em 16 GB
+# de RAM. Ajuste por DMAKER_IMAGE_TRANSLATE_MODEL.
+IMAGE_TRANSLATE_MODEL = os.environ.get("DMAKER_IMAGE_TRANSLATE_MODEL") or "gemma3:4b"
 JOBS_DIR = CACHE_DIR / "jobs"
 MODELS_DIR = CACHE_DIR / "models"
 OUTPUT_DIR = DATA_DIR / "output"

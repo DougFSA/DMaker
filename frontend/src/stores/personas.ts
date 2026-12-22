@@ -39,6 +39,14 @@ export const usePersonasStore = defineStore('personas', () => {
   const imageRun = createJobRun<ImageJobResult>()
   const imageEstimate = ref<ImageEstimate | null>(null)
   const generatedImages = ref<GeneratedImage[]>([])
+  // O texto em inglês que vai ao modelo (DMK-81): editável na tela, preenchido por "Traduzir" ou ao gerar. Vazio, e a
+  // descrição em português, quer dizer "ainda não traduzi". O aviso é o de que não deu para traduzir.
+  const imageEnglish = ref('')
+  const imageTranslating = ref(false)
+  const imageTranslationNote = ref('')
+  const imageTranslationWarning = ref('')
+  // Verdadeiro quando a tradução já foi tentada e não deixou texto (já era inglês, ou não deu): gerar não tenta de novo.
+  const imageTranslationSettled = ref(false)
 
   const builtin = computed(() => personas.value.filter((persona) => persona.builtin))
   const mine = computed(() => personas.value.filter((persona) => !persona.builtin))
@@ -102,10 +110,59 @@ export const usePersonasStore = defineStore('personas', () => {
     }
   }
 
-  /** Gera as imagens da descrição e guarda as miniaturas quando o job acaba; o erro fica em `imageRun.error`. */
+  /** A tradução é do texto que estava na tela: mudar a descrição a deixa velha, então o campo e os avisos zeram. */
+  function clearImageTranslation(): void {
+    imageEnglish.value = ''
+    imageTranslationNote.value = ''
+    imageTranslationWarning.value = ''
+    imageTranslationSettled.value = false
+  }
+
+  /**
+   * Traduz a descrição para o inglês e põe o resultado no campo editável. Só roda no clique (cada chamada sem tradução
+   * guardada carrega 3,4 GB no Ollama), nunca a cada tecla. Quando não dá para traduzir, o aviso do servidor fica na tela
+   * e o campo vazio faz a descrição ir como veio.
+   */
+  async function translateDescription(description: string): Promise<void> {
+    imageTranslating.value = true
+    imageTranslationNote.value = ''
+    imageTranslationWarning.value = ''
+    imageTranslationSettled.value = false
+    try {
+      const answer = await api.images.translate(description)
+      imageEnglish.value = answer.english ?? ''
+      imageTranslationWarning.value = answer.warning ?? ''
+      imageTranslationSettled.value = !answer.english
+      if (answer.english) {
+        imageTranslationNote.value = answer.from_cache
+          ? 'Tradução guardada de antes: o Ollama não foi chamado.'
+          : `Traduzido por ${answer.model} em ${answer.seconds.toLocaleString('pt-BR')} s.`
+      } else if (!answer.warning) {
+        imageTranslationNote.value = 'A descrição já está em inglês: vai ao modelo como está.'
+      }
+    } catch (error) {
+      imageEnglish.value = ''
+      imageTranslationWarning.value = errorMessage(error)
+      imageTranslationSettled.value = true
+    } finally {
+      imageTranslating.value = false
+    }
+  }
+
+  /**
+   * Gera as imagens da descrição e guarda as miniaturas quando o job acaba; o erro fica em `imageRun.error`. Com o campo
+   * em inglês vazio, traduz primeiro e mostra no campo o texto usado; o que está no campo (inclusive editado à mão) é o
+   * que vai ao modelo, sem o servidor traduzir de novo.
+   */
   async function generateImages(request: ImageRequest): Promise<void> {
     generatedImages.value = []
-    const result = await imageRun.run(() => api.images.generate(request))
+    if (!imageEnglish.value.trim() && !imageTranslationSettled.value) {
+      await translateDescription(request.description)
+    }
+    const english = imageEnglish.value.trim()
+    const result = await imageRun.run(() =>
+      api.images.generate({ ...request, english: english || null, translate: false }),
+    )
     if (result) generatedImages.value = result.images
   }
 
@@ -205,6 +262,10 @@ export const usePersonasStore = defineStore('personas', () => {
     imageRun,
     imageEstimate,
     generatedImages,
+    imageEnglish,
+    imageTranslating,
+    imageTranslationNote,
+    imageTranslationWarning,
     builtin,
     mine,
     engineOf,
@@ -213,6 +274,8 @@ export const usePersonasStore = defineStore('personas', () => {
     createRealistic,
     loadEstimate,
     loadImageEstimate,
+    clearImageTranslation,
+    translateDescription,
     generateImages,
     createRealisticFromImage,
     update,

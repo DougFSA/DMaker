@@ -1940,7 +1940,7 @@ Cria uma imagem a partir de um texto, no seu computador, sem internet e sem plac
 
 #### Quando usar
 
-Você precisa de uma imagem que não tem: uma pessoa inventada para a persona realista, uma cena de apoio, um fundo. Ela sai de um modelo de IA (FLUX.2 klein 4B, Apache-2.0) no vídeo integrado Intel e leva **minutos por imagem**: deixe rodando.
+Você precisa de uma imagem que não tem: uma pessoa inventada para a persona realista, uma cena de apoio, um fundo. Ela sai do FLUX.2 klein 4B (Apache-2.0) no vídeo integrado Intel e leva **minutos por imagem**.
 
 **Pedidos que levam a esta tarefa:**
 - "Gera a foto de uma persona: loira jovem, olhos claros, rabo de cavalo"
@@ -1950,14 +1950,14 @@ Você precisa de uma imagem que não tem: uma pessoa inventada para a persona re
 #### Antes de começar
 
 - Uma vez só: `pip install -e .[imagem]` (`openvino`, `openvino-genai` e `openvino-tokenizers`, os três na versão 2026.5; se o pip trouxer o `openvino-telemetry`, instale os três com `--no-deps`) e `dmaker models download gerador-imagem` (4,4 GB, Apache-2.0). Depois não precisa de internet.
-- O gerador usa uns 7 GB de memória: com menos de 6 GB livres o DMaker avisa; feche outros programas.
-- **Não descreva uma pessoa real**: a imagem dela é o rosto dela. Descreva alguém inventado. Todo PNG leva nos metadados a marca de IA.
-- Um só gerador (ou desenho da persona realista) usa a GPU por vez; o segundo espera a vez e avisa.
-- O português funciona, mas o inglês acerta mais: "loira jovem" saiu de cabelo castanho e "young blonde woman" saiu loira. A composição (de frente, boca fechada, fundo liso) vem do molde e sai igual; para cor de cabelo e detalhes, descreva em inglês.
+- O gerador usa uns 7 GB de memória: com menos de 6 GB livres o DMaker avisa.
+- **Não descreva uma pessoa real**: a imagem dela é o rosto dela. Descreva alguém inventado. Todo PNG leva a marca de IA.
+- Um só gerador usa a GPU por vez; o segundo espera a vez.
+- **Pode escrever em português**: o DMaker traduz a descrição para o inglês antes de gerar (o gerador erra a cor do cabelo em português), com o `gemma3:4b` do Ollama (`ollama pull gemma3:4b`, 3,4 GB, opcional). Sem ele a imagem sai com o texto em português e um aviso. `DMAKER_IMAGE_TRANSLATE_MODEL` troca o modelo.
 
 #### Pela IA
 
-Diga: "Gera a foto de uma persona realista: loira jovem, olhos claros, rabo de cavalo, e mostra as opções." A IA chama `generate_image` com `portrait: true` (o molde do retrato: de frente, cintura para cima, boca fechada, luz uniforme), acompanha o job e devolve os caminhos; com o escolhido, `create_persona` (`kind: realistic`, `photo`). Fora do kit do agente local (Ollama): use o Claude, a CLI ou a interface.
+Diga: "Gera a foto de uma persona realista: loira jovem, olhos claros, rabo de cavalo, e mostra as opções." A IA chama `generate_image` com `portrait: true` (o molde do retrato: de frente, cintura para cima, boca fechada, luz uniforme), acompanha o job e devolve os caminhos; com o escolhido, `create_persona` (`kind: realistic`, `photo`). O resultado traz `english` (o texto que foi ao modelo) e `translation_warning`; quem chama pode mandar o `english` pronto ou `translate: false`. Fora do kit do agente local (Ollama): use o Claude, a CLI ou a interface.
 
 **Tempos e licenças** (Intel Iris Xe, 15,7 GB de RAM, computador livre)
 
@@ -1978,7 +1978,7 @@ Diga: "Gera a foto de uma persona realista: loira jovem, olhos claros, rabo de c
 
 #### Pela interface
 
-Interface nova, **Personas**: no tipo **Realista (uma foto que fala)**, abaixo do envio da foto, **Ou gere a foto pela descrição**. Escreva a **Descrição da pessoa**, escolha **Quantas opções** (1 a 4) e veja a estimativa ("Leva uns 14 min neste computador (GPU integrada), com ele livre."); se faltar o extra ou o modelo, a tela diz o que instalar e leva à tela **Modelos**. **Gerar a foto** começa o job (a barra mostra o passo; **Parar** cancela) e as miniaturas aparecem no fim. Clique na que você quer (com uma só, ela já vem escolhida), dê um **Nome** e **Criar persona**: ela vira a foto.
+Interface nova, **Personas**: no tipo **Realista (uma foto que fala)**, abaixo do envio da foto, **Ou gere a foto pela descrição**. Escreva a **Descrição da pessoa** (em português ou inglês). Logo abaixo está o **Texto que vai ao modelo (em inglês)**: clique em **Traduzir** para o DMaker preencher o campo, corrija à mão se quiser (o que estiver no campo é o que vai ao modelo) ou deixe vazio, e ao **Gerar a foto** ele traduz primeiro e mostra no campo o texto usado. Mudar a descrição limpa o campo, porque a tradução ficou velha; se não deu para traduzir, a tela mostra o aviso e gera com o texto em português. Escolha **Quantas opções** (1 a 4) e veja a estimativa ("Leva uns 14 min neste computador (GPU integrada), com ele livre."); se faltar o extra ou o modelo, a tela diz o que instalar e leva à tela **Modelos**. **Gerar a foto** começa o job (a barra mostra o passo; **Parar** cancela) e as miniaturas aparecem no fim. Clique na que você quer (com uma só, ela já vem escolhida), dê um **Nome** e **Criar persona**: ela vira a foto.
 
 #### Pela CLI
 
@@ -1987,19 +1987,20 @@ dmaker image generate "loira jovem, olhos claros, rabo de cavalo" --portrait --s
 dmaker image generate "um escritório moderno com plantas, luz da manhã" --format 16:9 --variations 3
 ```
 
-`--portrait` põe a descrição no molde do retrato; sem ele a descrição vai pura. `--format` aceita `9:16` (padrão), `1:1`, `4:5`, `16:9` ou outra razão, com lados múltiplos de 16 e até 1 megapixel (o 9:16 sai em 720x1280). `--variations` (1 a 4) usa sementes em sequência a partir de `--seed`, e o modelo carrega uma vez só. Os PNGs saem em `output/imagens` (`--out-dir` troca). O comando mostra a estimativa antes de começar e o progresso por passo.
+`--portrait` põe a descrição no molde do retrato; sem ele a descrição vai pura. `--format` aceita `9:16` (padrão), `1:1`, `4:5`, `16:9` ou outra razão, com lados múltiplos de 16 e até 1 megapixel (o 9:16 sai em 720x1280). `--variations` (1 a 4) usa sementes em sequência a partir de `--seed`, e o modelo carrega uma vez só. Os PNGs saem em `output/imagens` (`--out-dir` troca). O comando mostra o **Texto em inglês** e a estimativa antes de começar, e o progresso por passo. `--no-translate` manda a descrição como veio; `--english "..."` dá o inglês pronto.
 
 #### Como conferir
 
-Abra o PNG: de frente, cabeça no terço de cima, fundo liso. Os metadados dizem o que ele é (`ai_generated`, `model`, `model_revision`, `seed`, `steps`, `description`, `prompt`): `python -c "from PIL import Image; print(Image.open('imagem.png').text)"`. Repetir o comando devolve "Imagem do cache" na hora. `dmaker doctor` mostra a linha do gerador: pronto, pacotes faltando ou modelo não baixado.
+Abra o PNG: de frente, cabeça no terço de cima, fundo liso. Os metadados dizem o que ele é (`ai_generated`, `model`, `model_revision`, `seed`, `steps`, `description`, `prompt`, `description_en`, `translator`). Repetir o comando devolve "Imagem do cache" na hora. `dmaker doctor` mostra a linha do gerador e a da tradução da descrição.
 
 #### Se der errado
 
 - **"Faltam pacotes para gerar imagens"**: `pip install -e .[imagem]`.
 - **"O modelo do gerador de imagem ainda não foi baixado"**: `dmaker models download gerador-imagem`.
-- **"Pouca memória livre"** ou erro `CL_OUT_OF_RESOURCES` da GPU: feche o navegador e outros programas e tente de novo; se persistir, force a CPU com `DMAKER_IMAGE_DEVICE=CPU` (bem mais lento).
-- **"outro processo está usando a GPU"**: uma persona realista ou outra imagem está sendo desenhada; o seu pedido espera a vez.
-- **A foto não serve para a persona**: gere de novo com outra `--seed`.
+- **"Pouca memória livre"** ou `CL_OUT_OF_RESOURCES` da GPU: feche outros programas; se persistir, `DMAKER_IMAGE_DEVICE=CPU` (bem mais lento).
+- **"outro processo está usando a GPU"**: o seu pedido espera a vez.
+- **"Não deu para traduzir a descrição"**: abra o Ollama ou rode `ollama pull gemma3:4b`.
+- **A foto não serve para a persona**: outra `--seed`.
 
 ---
 
@@ -4673,6 +4674,7 @@ Esta seção reúne o que mudou para quem usa desde a versão anterior (v1). Cad
 
 | Chamado | O que você ganhou | Onde está |
 | --- | --- | --- |
+| DMK-81 | A descrição da imagem é traduzida para o inglês antes de gerar, por um modelo local do Ollama (`gemma3:4b`, 3,4 GB, opcional: `ollama pull gemma3:4b`, que sai da memória logo depois de responder), porque o gerador erra detalhes como a cor do cabelo em português: a tradução fica guardada, aparece na tela **Personas** num campo em inglês que dá para editar (**Traduzir**), na CLI (`--no-translate`, `--english`) e no MCP (`english`, `translate`), o PNG guarda `description_en` e `translator`, sem o Ollama a imagem sai com o texto em português e um aviso, e o `dmaker doctor` ganha a linha da tradução | "Gerar uma imagem a partir de uma descrição" |
 | DMK-80 | Gerar imagens a partir de uma descrição, no computador e sem internet (FLUX.2 klein 4B, Apache-2.0, no vídeo integrado Intel): `dmaker image generate`, a ferramenta `generate_image`, o extra `imagem` e `dmaker models download gerador-imagem`; no formato do vídeo (9:16, 1:1, 4:5, 16:9), com o molde do retrato da persona realista, cache por conteúdo e a marca de IA nos metadados do PNG; na tela **Personas**, **Ou gere a foto pela descrição** (estimativa, progresso, miniaturas e a escolhida vira a foto) | "Gerar uma imagem a partir de uma descrição", "Fazer uma persona falar no vídeo" |
 | DMK-74 | Persona realista: uma foto e a fala viram um vídeo da pessoa falando, em tela cheia ou recortada no canto (`rounded`, `circle`), sem placa NVIDIA e sem internet; cadastro pela tela Personas (envio da foto, miniatura, estimativa do tempo antes da prévia), pela CLI (`--photo`) e pelo MCP (`photo`); aviso do tempo e da memória no começo do render. | [Fazer uma persona falar no vídeo](#fazer-uma-persona-falar-no-vídeo) |
 | DMK-71 | Instaladores para Windows e Linux (pacote com Python, FFmpeg, Chromium, Ollama e os modelos, que instala e funciona sem internet), atualizar por cima sem perder os dados, desinstalar, o aviso de uso não comercial do OmniVoice (CC BY-NC) e `dmaker release build` e `dmaker release publish` para quem lança a versão | "Instalar pelo instalador (Windows e Linux)" |
@@ -5273,6 +5275,8 @@ Imagens geradas a partir de uma descrição, no computador e sem internet (preci
   - `--portrait`: Põe a descrição no molde do retrato da persona realista (de frente, cintura para cima, luz uniforme).
   - `--steps` NÚMERO: Passos da difusão (o modelo é destilado para 4). (padrão 4)
   - `--out-dir` CAMINHO: Pasta de saída (padrão: output/imagens).
+  - `--translate` / `--no-translate`: Traduz a descrição para o inglês antes de gerar (o gerador acerta bem mais os detalhes em inglês). --no-translate manda o texto como veio. (ligada por padrão)
+  - `--english` TEXTO: O texto em inglês já pronto: vai ao modelo como está, sem tradução (a descrição continua nos metadados).
 
 #### dmaker infographics
 
@@ -5685,7 +5689,7 @@ São 93 ferramentas. Um asterisco (\*) marca o parâmetro obrigatório. O texto 
 - **`remove_persona`**: Apaga uma persona sua (as prontas não podem ser apagadas).
   Parâmetros: `persona_id`\* (texto).
 - **`generate_image`**: Gera uma imagem a partir de uma descrição em texto, no computador e sem internet (FLUX.2 klein 4B no vídeo integrado Intel; precisa do extra `imagem` e de `dmaker models download gerador-imagem`).
-  Parâmetros: `description`\* (texto), `format` (texto, padrão 9:16), `portrait` (sim ou não, padrão não), `seed` (inteiro, padrão 1), `variations` (inteiro, padrão 1), `steps` (inteiro, padrão 4), `output_dir` (texto), `wait_seconds` (número, padrão 0).
+  Parâmetros: `description`\* (texto), `format` (texto, padrão 9:16), `portrait` (sim ou não, padrão não), `seed` (inteiro, padrão 1), `variations` (inteiro, padrão 1), `steps` (inteiro, padrão 4), `output_dir` (texto), `wait_seconds` (número, padrão 0), `english` (texto), `translate` (sim ou não, padrão sim).
 - **`narrate_into_project`**: Receita: narra um roteiro e já o põe no projeto, em uma chamada (no lugar de edit_project para audio.narration, edit_project para as legendas e validate_project).
   Parâmetros: `name_or_path`\* (texto), `text`\* (texto), `voice` (texto), `start` (número, padrão 0.0), `language` (texto, padrão pt), `speed` (número, padrão 1.0), `seed` (inteiro), `captions` (sim ou não, padrão sim).
 - **`cut_pauses_and_caption`**: Receita: corta as pausas, os vícios e as repetições de uma gravação falada E deixa a legenda pronta, em uma chamada que espera o fim (no lugar de autocut, job_status e list_cuts).

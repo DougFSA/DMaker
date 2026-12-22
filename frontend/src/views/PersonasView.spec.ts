@@ -39,6 +39,14 @@ const IMAGE_ESTIMATE = {
   description: 'estimativa',
   unavailable: null,
 }
+const TRANSLATION = {
+  english: 'blonde young woman, light eyes, ponytail',
+  translated: true,
+  model: 'gemma3:4b',
+  warning: null,
+  from_cache: false,
+  seconds: 12.3,
+}
 const GENERATED = [
   { key: 'aaaaaaaaaaaaaaaaaaaaaaaa', seed: 3, from_cache: false, thumb_url: '/api/images/aaaaaaaaaaaaaaaaaaaaaaaa?thumb=true', url: '/api/images/aaaaaaaaaaaaaaaaaaaaaaaa' },
   { key: 'bbbbbbbbbbbbbbbbbbbbbbbb', seed: 4, from_cache: false, thumb_url: '/api/images/bbbbbbbbbbbbbbbbbbbbbbbb?thumb=true', url: '/api/images/bbbbbbbbbbbbbbbbbbbbbbbb' },
@@ -71,7 +79,8 @@ beforeEach(() => {
     },
     'POST /api/personas/realistic': { ...REAL, id: 'novo', name: 'Novo' },
     'POST /api/images/estimate': IMAGE_ESTIMATE,
-    'POST /api/images/generate': { job_id: 'img1', estimate_seconds: 700 },
+    'POST /api/images/translate': TRANSLATION,
+    'POST /api/images/generate': { job_id: 'img1', estimate_seconds: 700, english: TRANSLATION.english, translation_warning: null },
     'POST /api/personas/realistic/from-image': { ...REAL, id: 'clara', name: 'Clara' },
     'POST /api/personas/rosto/use': { project: 'demo', placement: 'segment' },
     'GET /api/voices': [{ id: 'voz-ana', name: 'Voz da Ana', kind: 'clone', engine: 'omnivoice', language: 'pt', brand: null }],
@@ -329,6 +338,104 @@ describe('PersonasView (/personas)', () => {
       await flushPromises()
       await finishJob({ model: 'm', ai_generated: true, images: [GENERATED[0]] })
       expect(wrapper!.find('[data-image]').attributes('aria-pressed')).toBe('true')
+    })
+
+    describe('o texto em inglês', () => {
+      const englishField = () => wrapper!.find('[data-english] textarea')
+
+      it('o campo editável aparece abaixo da descrição, vazio, e digitar nunca chama a tradução', async () => {
+        await openRealisticForm()
+        expect(wrapper!.find('[data-generate]').text()).toContain('Texto que vai ao modelo (em inglês)')
+        expect((englishField().element as HTMLTextAreaElement).value).toBe('')
+        await describeIt()
+        await wrapper!.find('[data-generate] textarea').setValue('loira jovem, olhos claros, rabo de cavalo, camisa azul')
+        await describeIt('loira jovem')
+        expect(http.to('POST /api/images/translate')).toHaveLength(0) // só no clique: cada chamada carrega o modelo
+        expect(http.to('POST /api/images/estimate').length).toBeGreaterThan(0) // a estimativa continua com debounce
+      })
+
+      it('o botão Traduzir preenche o campo e diz quem traduziu', async () => {
+        await openRealisticForm()
+        expect(button('Traduzir').attributes('disabled')).toBeDefined() // sem descrição não traduz
+        await describeIt()
+        await button('Traduzir').trigger('click')
+        await flushPromises()
+        expect(http.to('POST /api/images/translate')[0]!.body).toEqual({ description: 'loira jovem, olhos claros, rabo de cavalo' })
+        expect((englishField().element as HTMLTextAreaElement).value).toBe(TRANSLATION.english)
+        expect(wrapper!.find('[data-translation-note]').text()).toContain('gemma3:4b')
+        expect(wrapper!.find('[data-translation-warning]').exists()).toBe(false)
+      })
+
+      it('o que a pessoa editou no campo é o que vai ao modelo, sem o servidor traduzir de novo', async () => {
+        await openRealisticForm()
+        await describeIt()
+        await button('Traduzir').trigger('click')
+        await flushPromises()
+        await englishField().setValue('blonde young woman, light blue eyes, ponytail')
+        await wrapper!.find('[data-generate] select').setValue('1')
+        await wrapper!.find('[data-generate-go]').trigger('click')
+        await flushPromises()
+        expect(http.to('POST /api/images/translate')).toHaveLength(1)
+        expect(http.to('POST /api/images/generate')[0]!.body).toMatchObject({
+          description: 'loira jovem, olhos claros, rabo de cavalo',
+          english: 'blonde young woman, light blue eyes, ponytail',
+          translate: false,
+          variations: 1,
+        })
+      })
+
+      it('gerar com o campo vazio traduz primeiro, gera e mostra no campo o texto usado', async () => {
+        await openRealisticForm()
+        await describeIt()
+        await wrapper!.find('[data-generate-go]').trigger('click')
+        await flushPromises()
+        expect(http.to('POST /api/images/translate')).toHaveLength(1)
+        expect(http.to('POST /api/images/generate')[0]!.body).toMatchObject({ english: TRANSLATION.english, translate: false })
+        expect((englishField().element as HTMLTextAreaElement).value).toBe(TRANSLATION.english)
+      })
+
+      it('mudar a descrição em português limpa o campo, porque a tradução ficou velha', async () => {
+        await openRealisticForm()
+        await describeIt()
+        await button('Traduzir').trigger('click')
+        await flushPromises()
+        await wrapper!.find('[data-generate] textarea').setValue('morena, cabelo curto')
+        expect((englishField().element as HTMLTextAreaElement).value).toBe('')
+        expect(wrapper!.find('[data-translation-note]').exists()).toBe(false)
+      })
+
+      it('quando não deu para traduzir mostra o aviso e gera mesmo assim, com o texto como veio', async () => {
+        const warning = 'Não deu para traduzir a descrição (o Ollama não respondeu). A imagem sai com o texto em português, e a cor do cabelo e outros detalhes podem errar.'
+        http.set('POST /api/images/translate', { ...TRANSLATION, english: null, translated: false, warning })
+        await openRealisticForm()
+        await describeIt()
+        await wrapper!.find('[data-generate-go]').trigger('click')
+        await flushPromises()
+        expect(wrapper!.find('[data-translation-warning]').text()).toContain('Não deu para traduzir a descrição')
+        expect(wrapper!.find('[data-translation-warning]').attributes('role')).toBe('note')
+        const body = http.to('POST /api/images/generate')[0]!.body as Record<string, unknown>
+        expect(body).toMatchObject({ description: 'loira jovem, olhos claros, rabo de cavalo', english: null, translate: false })
+        expect(http.to('POST /api/images/translate')).toHaveLength(1) // gerar de novo não insiste na tradução que falhou
+      })
+
+      it('descrição que já está em inglês não ganha texto no campo e vai como está', async () => {
+        http.set('POST /api/images/translate', { ...TRANSLATION, english: null, translated: false, model: null, from_cache: false, seconds: 0 })
+        await openRealisticForm()
+        await describeIt('a young blonde woman with light eyes')
+        await button('Traduzir').trigger('click')
+        await flushPromises()
+        expect((englishField().element as HTMLTextAreaElement).value).toBe('')
+        expect(wrapper!.find('[data-translation-note]').text()).toContain('já está em inglês')
+      })
+
+      it('a tradução que veio do cache diz que o Ollama não foi chamado', async () => {
+        http.set('POST /api/images/translate', { ...TRANSLATION, from_cache: true, seconds: 0 })
+        await openRealisticForm()
+        await describeIt()
+        await button('Traduzir').trigger('click')
+        await flushPromises()
+        expect(wrapper!.find('[data-translation-note]').text()).toContain('Ollama não foi chamado')
+      })
     })
 
     it('o erro do servidor aparece na tela e a pessoa pode tentar de novo', async () => {

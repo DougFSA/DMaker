@@ -12,6 +12,19 @@ describe('cliente do gerador de imagem', () => {
     expect(fetch.last()).toMatchObject({ url: '/api/images/estimate', method: 'POST', body: request })
   })
 
+  it('traduz a descrição só pelo texto, no clique', async () => {
+    const fetch = stubFetch({ english: 'blonde young woman', translated: true })
+    await imagesApi.translate('loira jovem')
+    expect(fetch.last()).toMatchObject({ url: '/api/images/translate', method: 'POST', body: { description: 'loira jovem' } })
+  })
+
+  it('gerar leva o texto em inglês e o desligar da tradução quando a tela manda', async () => {
+    const fetch = stubFetch({ job_id: 'j1', estimate_seconds: 700, english: 'blonde', translation_warning: null })
+    const request = { description: 'loira jovem', english: 'blonde young woman', translate: false }
+    await imagesApi.generate(request)
+    expect(fetch.last()).toMatchObject({ body: request })
+  })
+
   it('gerar é um job com o mesmo pedido', async () => {
     const fetch = stubFetch({ job_id: 'j1', estimate_seconds: 700 })
     const request = { description: 'loira jovem', portrait: true, variations: 1 }
