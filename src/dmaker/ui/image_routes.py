@@ -22,6 +22,7 @@ from ..domain.image_generation import (
     ImageRequestError,
 )
 from ..media.image_generator import ImageGenerator, OpenVinoImageGenerator
+from ..pipeline import image_generation
 from ..pipeline.image_generation import (
     ImageOrder,
     describe_estimate,
@@ -29,10 +30,14 @@ from ..pipeline.image_generation import (
     find_cached,
     fresh_seed,
     image_job_work,
+    prepare_description,
     read_metadata,
+    resolve_english,
     unavailable_reason,
+    with_translation,
 )
 from ..pipeline.jobs import JobManager
+from ..text.image_description import DescriptionTranslator
 
 THUMBNAIL_WIDTH = 480
 
@@ -41,7 +46,16 @@ def get_image_generator() -> ImageGenerator:
     return OpenVinoImageGenerator()
 
 
+def get_description_translator() -> DescriptionTranslator:
+    return image_generation.default_translator()
+
+
 Generator = Annotated[ImageGenerator, Depends(get_image_generator)]
+Translator = Annotated[DescriptionTranslator, Depends(get_description_translator)]
+
+
+class TranslateRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=MAX_DESCRIPTION_CHARS)
 
 
 class GenerateRequest(BaseModel):
@@ -51,6 +65,9 @@ class GenerateRequest(BaseModel):
     variations: int = Field(1, ge=1, le=MAX_VARIATIONS)
     seed: int | None = None  # sem semente, cada clique dá imagens novas
     steps: int = DEFAULT_STEPS
+    # O texto em inglês que vai ao modelo (o da tela, já editado). Vazio: gerar traduz a descrição, se `translate`.
+    english: str | None = Field(None, max_length=MAX_DESCRIPTION_CHARS)
+    translate: bool = True
 
 
 def _order(body: GenerateRequest) -> ImageOrder:
@@ -61,11 +78,29 @@ def _order(body: GenerateRequest) -> ImageOrder:
         body.seed if body.seed is not None else fresh_seed(),
         body.variations,
         body.steps,
+        english=body.english,
     )
 
 
 def build_image_router(jobs: JobManager) -> APIRouter:
     router = APIRouter(prefix="/api/images", tags=["imagens"])
+
+    @router.post("/translate")
+    def translate_description(body: TranslateRequest, translator: Translator) -> dict:
+        """A descrição em inglês, para a tela mostrar (e deixar editar) antes de gerar. Só roda no clique: cada chamada
+        sem tradução guardada carrega o modelo do Ollama."""
+        try:
+            prepared = prepare_description(body.description, translator)
+        except ImageRequestError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "english": prepared.english,
+            "translated": prepared.translated,
+            "model": prepared.model,
+            "warning": prepared.warning,
+            "from_cache": prepared.from_cache,
+            "seconds": round(prepared.seconds, 1),
+        }
 
     @router.post("/estimate")
     def estimate_generation(body: GenerateRequest, generator: Generator) -> dict:
@@ -88,9 +123,10 @@ def build_image_router(jobs: JobManager) -> APIRouter:
         }
 
     @router.post("/generate")
-    def generate(body: GenerateRequest, generator: Generator) -> dict:
-        order = _order(body)
+    def generate(body: GenerateRequest, generator: Generator, translator: Translator) -> dict:
         try:
+            prepared = resolve_english(body.description, body.english, body.translate, translator)
+            order = with_translation(_order(body), prepared)
             time, _ = estimate(order, generator)
         except ImageRequestError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -106,7 +142,12 @@ def build_image_router(jobs: JobManager) -> APIRouter:
             lambda job: _result_with_urls(image_job_work(job, order, None, generator)),
             meta={"kind": "image", "cancellable": True},
         )
-        return {"job_id": job.id, "estimate_seconds": round(time.total_seconds)}
+        return {
+            "job_id": job.id,
+            "estimate_seconds": round(time.total_seconds),
+            "english": prepared.english,
+            "translation_warning": prepared.warning,
+        }
 
     @router.get("/{key}")
     def image(key: str, thumb: bool = False) -> Response:

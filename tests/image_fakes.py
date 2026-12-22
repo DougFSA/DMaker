@@ -50,3 +50,25 @@ class FakeGenerator:
 
     def cancel(self) -> None:
         self.cancelled = True
+
+
+class FakeTranslator:
+    """Um tradutor de descrição de mentira: devolve um texto em inglês combinado e guarda o que recebeu."""
+
+    def __init__(self, model: str = "gemma3:4b", english: str | None = None, check_error: str | None = None):
+        self.model = model
+        self.english = english
+        self.check_error = check_error
+        self.checks = 0
+        self.received: list[str] = []
+
+    def check(self) -> None:
+        from dmaker.text.translate import TranslationError
+
+        self.checks += 1
+        if self.check_error:
+            raise TranslationError(self.check_error)
+
+    def translate(self, description: str) -> str:
+        self.received.append(description)
+        return self.english if self.english is not None else f"EN {description}"

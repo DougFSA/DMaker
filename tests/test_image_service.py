@@ -304,3 +304,170 @@ def test_the_licenses_name_the_image_model_and_its_text_encoder():
     assert "FLUX.2 klein 4B" in text and "Qwen3" in text and image_models.REVISION in text
     flux = next(item for item in licenses.COMMON_ITEMS if "FLUX.2" in item.name)
     assert flux.license == "Apache-2.0" and flux.redistributable and not flux.non_commercial
+
+
+# ---------- a tradução da descrição (DMK-81) ----------
+
+DESCRIPTION = "loira jovem, olhos claros, rabo de cavalo"
+ENGLISH = "a young blonde woman with light eyes and a ponytail"
+
+
+def test_the_plan_puts_the_english_in_the_template_and_keeps_the_original_for_the_metadata():
+    from .image_fakes import FakeGenerator
+
+    order = ImageOrder(DESCRIPTION, portrait=True, english=ENGLISH, translator="gemma3:4b")
+    assert plan_specs(order)[0].prompt.startswith(f"Photorealistic vertical portrait photograph of {ENGLISH}")
+    assert plan_specs(ImageOrder(DESCRIPTION, english="  "))[0].prompt == DESCRIPTION
+    generator = FakeGenerator()
+    path = generate_images(order, generator)[0].path
+    meta = read_metadata(path)
+    assert meta["description"] == DESCRIPTION and meta["description_en"] == ENGLISH
+    assert (
+        meta["translator"] == "gemma3:4b" and ENGLISH in meta["prompt"] and DESCRIPTION not in meta["prompt"]
+    )
+
+
+def test_an_english_without_a_translator_is_marked_as_manual_and_no_translation_leaves_no_extra_fields():
+    spec = plan_specs(ImageOrder(DESCRIPTION, english=ENGLISH))[0]
+    assert service.png_metadata(spec, DESCRIPTION, ENGLISH)["translator"] == "manual"
+    plain = service.png_metadata(plan_specs(ImageOrder(DESCRIPTION))[0], DESCRIPTION)
+    assert "description_en" not in plain and "translator" not in plain
+
+
+def test_the_image_cache_key_follows_the_final_prompt():
+    translated = plan_specs(ImageOrder(DESCRIPTION, english=ENGLISH))[0]
+    same_text = plan_specs(ImageOrder("outro texto", english=ENGLISH))[0]
+    original = plan_specs(ImageOrder(DESCRIPTION))[0]
+    assert service.key_of(translated) == service.key_of(same_text) != service.key_of(original)
+
+
+def test_preparing_translates_stores_and_the_second_time_does_not_call_the_model():
+    from .image_fakes import FakeTranslator
+
+    translator = FakeTranslator(english=ENGLISH)
+    first = service.prepare_description("  " + DESCRIPTION + " ", translator)
+    assert (first.original, first.english, first.model) == (DESCRIPTION, ENGLISH, "gemma3:4b")
+    assert first.warning is None and not first.from_cache and first.translated
+    assert (config.IMAGES_DIR / "traducoes").is_dir()
+    again = service.prepare_description(DESCRIPTION, translator)
+    assert again.english == ENGLISH and again.from_cache and translator.received == [DESCRIPTION]
+    assert translator.checks == 1  # o cache nem pergunta se o Ollama está no ar
+
+
+def test_a_stored_translation_is_found_even_with_ollama_down():
+    from .image_fakes import FakeTranslator
+
+    service.prepare_description(DESCRIPTION, FakeTranslator(english=ENGLISH))
+    down = FakeTranslator(check_error="o Ollama não respondeu")
+    prepared = service.prepare_description(DESCRIPTION, down)
+    assert prepared.english == ENGLISH and prepared.warning is None and down.checks == 0
+
+
+def test_the_translation_is_keyed_by_the_model():
+    from .image_fakes import FakeTranslator
+
+    service.prepare_description(DESCRIPTION, FakeTranslator("gemma3:4b", ENGLISH))
+    other = FakeTranslator("outro:3b", "a blonde girl")
+    assert service.prepare_description(DESCRIPTION, other).english == "a blonde girl"
+
+
+def test_english_text_and_translate_false_skip_the_model():
+    from .image_fakes import FakeTranslator
+
+    translator = FakeTranslator()
+    already = service.prepare_description(ENGLISH, translator)
+    assert already.english is None and already.warning is None and not already.translated
+    skipped = service.prepare_description(DESCRIPTION, translator, translate=False)
+    assert skipped.english is None and skipped.original == DESCRIPTION
+    assert translator.checks == 0 and translator.received == []
+
+
+def test_when_it_cannot_translate_it_warns_in_portuguese_and_does_not_raise():
+    from dmaker.text.translate import TranslationError
+
+    from .image_fakes import FakeTranslator
+
+    down = service.prepare_description(DESCRIPTION, FakeTranslator(check_error="o Ollama não respondeu"))
+    assert down.english is None and not down.translated
+    assert down.warning.startswith("Não deu para traduzir a descrição (o Ollama não respondeu).")
+    assert "cabelo" in down.warning and "texto em português" in down.warning
+
+    class Breaks(FakeTranslator):
+        def translate(self, description):
+            raise TranslationError("resposta inválida")
+
+    assert "resposta inválida" in service.prepare_description(DESCRIPTION, Breaks()).warning
+
+    class Disk(FakeTranslator):
+        def translate(self, description):
+            raise OSError("rede caiu")
+
+    assert "rede caiu" in service.prepare_description(DESCRIPTION, Disk()).warning
+    assert not (config.IMAGES_DIR / "traducoes").exists()  # falha não guarda nada
+
+
+def test_a_damaged_stored_translation_counts_as_missing():
+    from dmaker.domain.image_translation import translation_key
+
+    from .image_fakes import FakeTranslator
+
+    folder = config.IMAGES_DIR / "traducoes"
+    folder.mkdir(parents=True)
+    (folder / f"{translation_key(DESCRIPTION, 'gemma3:4b')}.json").write_text("{quebrado", encoding="utf-8")
+    prepared = service.prepare_description(DESCRIPTION, FakeTranslator(english=ENGLISH))
+    assert prepared.english == ENGLISH and not prepared.from_cache
+
+
+def test_resolve_english_gives_priority_to_the_text_the_caller_sent():
+    from .image_fakes import FakeTranslator
+
+    translator = FakeTranslator()
+    sent = service.resolve_english(DESCRIPTION, "  a blonde   woman ", True, translator)
+    assert (sent.english, sent.model) == ("a blonde woman", "manual") and translator.checks == 0
+    off = service.resolve_english(DESCRIPTION, None, False, translator)
+    assert off.english is None and off.original == DESCRIPTION
+    via = service.resolve_english(DESCRIPTION, "", True, FakeTranslator(english=ENGLISH))
+    assert via.english == ENGLISH
+    with pytest.raises(ImageRequestError):
+        service.resolve_english("", None, True, translator)
+    with pytest.raises(ImageRequestError):
+        service.resolve_english(DESCRIPTION, "x" * 1001, True, translator)
+
+
+def test_with_translation_only_records_the_model_when_something_was_translated():
+    order = ImageOrder(DESCRIPTION)
+    translated = service.with_translation(
+        order, service.PreparedDescription(DESCRIPTION, ENGLISH, "gemma3:4b")
+    )
+    assert (translated.english, translated.translator) == (ENGLISH, "gemma3:4b")
+    failed = service.with_translation(
+        order, service.PreparedDescription(DESCRIPTION, None, "gemma3:4b", "aviso")
+    )
+    assert (failed.english, failed.translator) == (None, None)
+
+
+def test_the_doctor_line_says_ready_ollama_down_or_missing_model():
+    from dmaker.text.image_description import OllamaDescriptionTranslator
+
+    from .image_fakes import FakeTranslator
+
+    assert service.translation_doctor_line(FakeTranslator()) == (
+        "tradução da descrição da imagem (opcional): pronta, modelo gemma3:4b"
+    )
+
+    class Chat:
+        base_url = "http://x"
+
+        def __init__(self, alive, installed):
+            self.alive, self.installed = alive, installed
+
+        def is_alive(self):
+            return self.alive
+
+        def has_model(self):
+            return self.installed
+
+    down = service.translation_doctor_line(OllamaDescriptionTranslator("gemma3:4b", Chat(False, False)))
+    assert "o Ollama não respondeu em http://x" in down and "a imagem sai com o texto como veio" in down
+    missing = service.translation_doctor_line(OllamaDescriptionTranslator("gemma3:4b", Chat(True, False)))
+    assert "ollama pull gemma3:4b" in missing

@@ -2545,7 +2545,13 @@ def remove_persona(persona_id: str) -> dict:
         "frente, cintura para cima, luz uniforme): use para a foto de uma persona realista (create_persona, kind "
         "realistic, photo = o caminho devolvido). `variations` de 1 a 4 (as sementes seguem a partir de `seed`). A "
         "mesma geração volta do cache na hora. Todo PNG leva nos metadados que foi gerado por IA, o modelo, a "
-        "semente, os passos e a descrição; não descreva uma pessoa real. `output_dir`: pasta da cópia (padrão output/imagens)."
+        "semente, os passos e a descrição; não descreva uma pessoa real. `output_dir`: pasta da cópia (padrão output/imagens). "
+        "Tradução: o gerador acerta os detalhes (cor do cabelo, olhos, roupa) bem mais em inglês, então a descrição é "
+        "traduzida por um modelo local do Ollama (gemma3:4b) antes de gerar, e a tradução fica guardada. Quem chama "
+        "pode mandar o `english` pronto (vai ao modelo como está, sem tradução e sem carregar o Ollama: "
+        "escreva-o você mesmo) ou `translate=false` para mandar a descrição como veio. O resultado traz `english` (o texto que "
+        "foi ao modelo, ou null) e `translation_warning` (preenchido quando não deu para traduzir e a imagem saiu "
+        "com o texto como veio)."
     )
 )
 def generate_image(
@@ -2557,6 +2563,8 @@ def generate_image(
     steps: int = 4,
     output_dir: str | None = None,
     wait_seconds: float = 0,
+    english: str | None = None,
+    translate: bool = True,
 ) -> dict:
     from .domain.image_generation import ImageRequestError
     from .media.image_generator import OpenVinoImageGenerator
@@ -2565,12 +2573,15 @@ def generate_image(
         describe_estimate,
         estimate,
         image_job_work,
+        resolve_english,
         unavailable_reason,
+        with_translation,
     )
 
-    order = ImageOrder(description, format, portrait, seed, variations, steps)
     generator = OpenVinoImageGenerator()
     try:
+        prepared = resolve_english(description, english, translate)
+        order = with_translation(ImageOrder(description, format, portrait, seed, variations, steps), prepared)
         time_estimate, cached = estimate(order, generator)
     except ImageRequestError as exc:
         raise ValueError(str(exc)) from exc
@@ -2590,6 +2601,8 @@ def generate_image(
         "estimate": describe_estimate(time_estimate, generator.has_gpu()),
         "estimate_seconds": round(time_estimate.total_seconds),
         "from_cache": cached,
+        "english": prepared.english,
+        "translation_warning": prepared.warning,
         "result": job.result,
     }
 
