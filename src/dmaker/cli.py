@@ -250,6 +250,17 @@ def doctor(
         if problem is None
         else "  playwright e Chromium: [yellow]faltam[/yellow] (composição em HTML: dmaker setup --html)"
     )
+    from .persona.engine3d import doctor_line
+    from .persona.engine_realistic import doctor_line as realistic_doctor_line
+
+    console.print(f"  {escape(doctor_line())}")
+    console.print(f"  {escape(realistic_doctor_line())}")
+    from .pipeline.image_generation import doctor_line as image_doctor_line
+
+    console.print(f"  {escape(image_doctor_line())}")
+    from .pipeline.image_generation import translation_doctor_line
+
+    console.print(f"  {escape(translation_doctor_line())}")
     try:
         import mcp  # noqa: F401
 
@@ -736,7 +747,8 @@ def render(
         return
 
     try:
-        result = create_renderer(project, options).run()
+        # o log das etapas (a estimativa da persona realista, o andamento) também aparece no render local, como no da interface
+        result = create_renderer(project, options, log=None if quiet else _console_log).run()
     except (FFmpegError, *RENDER_ERRORS) as exc:
         _fail(str(exc))
     if dry_run:
@@ -790,7 +802,9 @@ def export(
             _print_ui_result(snapshot.get("result") or {})
             continue
         try:
-            result = create_renderer(project, RenderOptions(preview=preview, preset=p)).run()
+            result = create_renderer(
+                project, RenderOptions(preview=preview, preset=p), log=_console_log
+            ).run()
         except (FFmpegError, *RENDER_ERRORS) as exc:
             _fail(str(exc))
         _print_result(result)
@@ -1359,6 +1373,20 @@ def clean(
     jobs: Annotated[
         bool, typer.Option(help="Apaga também cache/jobs (grafos, ASS, áudio de transcrição).")
     ] = False,
+    images: Annotated[
+        bool,
+        typer.Option(
+            "--images",
+            help="Apaga também as imagens geradas (cache/images): cada uma custa minutos para gerar de novo.",
+        ),
+    ] = False,
+    openvino: Annotated[
+        bool,
+        typer.Option(
+            "--openvino",
+            help="Apaga também o cache de compilação do OpenVINO (cache/openvino): a próxima carga do gerador de imagem compila de novo, minutos.",
+        ),
+    ] = False,
 ) -> None:
     """Limpa o cache de trechos intermediários (cache/mez), proxies de prévia (cache/proxy), formas de
     onda (cache/waveform), os espectrogramas (cache/spectrogram), o áudio da prévia da linha do tempo (cache/preview-audio), os itens de áudio com
@@ -1381,6 +1409,10 @@ def clean(
             shutil.rmtree(d)
     if jobs and config.JOBS_DIR.exists():
         shutil.rmtree(config.JOBS_DIR)
+    for flag, folder in ((images, config.IMAGES_DIR), (openvino, config.OPENVINO_CACHE_DIR)):
+        if flag and folder.exists():
+            n += sum(1 for _ in folder.iterdir())
+            shutil.rmtree(folder)
     config.ensure_dirs()
     console.print(f"[green]Cache limpo[/green] ({n} arquivos).")
 
@@ -2228,6 +2260,140 @@ def voice_remove(voice_id: Annotated[str, typer.Argument(help="Id da voz.")]) ->
     except VOICE_ERRORS as exc:
         _voice_fail(exc)
     console.print(f"[green]Voz removida:[/green] {voice_id}")
+
+
+# ---------- personas ----------
+
+persona_app = typer.Typer(
+    help="Personas: personagens reutilizáveis (ilustrados 2D, personagens 3D e fotos que falam) que falam no vídeo, em tela cheia ou num canto.",
+    no_args_is_help=True,
+)
+app.add_typer(persona_app, name="persona")
+
+
+def _appearance_from_options(**fields: str | None) -> dict[str, str]:
+    return {name: value for name, value in fields.items() if value is not None}
+
+
+@persona_app.command("create")
+def persona_create(
+    name: Annotated[str, typer.Argument(help="Nome da persona.")],
+    kind: Annotated[
+        str, typer.Option(help="Tipo: 2d (ilustrada), 3d (personagem 3D) ou realistic (uma foto que fala).")
+    ] = "2d",
+    voice: Annotated[str | None, typer.Option(help="Id da voz (veja `dmaker voice list`).")] = None,
+    photo: Annotated[
+        Path | None,
+        typer.Option(help="A foto da persona realista (.jpg ou .png, lado menor de pelo menos 512 px)."),
+    ] = None,
+    skin: Annotated[str | None, typer.Option(help="Tom de pele, #RRGGBB.")] = None,
+    hair_color: Annotated[str | None, typer.Option(help="Cor do cabelo, #RRGGBB.")] = None,
+    hair_style: Annotated[str | None, typer.Option(help="Estilo do cabelo: short, long ou bun.")] = None,
+    eye_color: Annotated[str | None, typer.Option(help="Cor dos olhos, #RRGGBB.")] = None,
+    outfit_color: Annotated[str | None, typer.Option(help="Cor da roupa, #RRGGBB.")] = None,
+) -> None:
+    """Cria uma persona."""
+    from .pipeline.personas import create_persona
+
+    appearance = _appearance_from_options(
+        skin=skin,
+        hair_color=hair_color,
+        hair_style=hair_style,
+        eye_color=eye_color,
+        outfit_color=outfit_color,
+    )
+    try:
+        created = create_persona(name, kind, voice, appearance, photo=photo)
+    except VOICE_ERRORS as exc:
+        _fail(str(exc))
+    console.print(f"[green]Persona criada:[/green] {created['id']}  ({created['kind']})")
+
+
+@persona_app.command("list")
+def persona_list() -> None:
+    """Lista as personas: as prontas e as suas."""
+    from .pipeline.personas import list_personas
+
+    table = Table("id", "nome", "tipo", "voz", "origem")
+    for persona in list_personas():
+        table.add_row(
+            persona["id"],
+            persona["name"],
+            persona["kind"],
+            persona["voice"] or "automática",
+            "pronta" if persona["builtin"] else "sua",
+        )
+    console.print(table)
+
+
+@persona_app.command("show")
+def persona_show(persona_id: Annotated[str, typer.Argument(help="Id da persona.")]) -> None:
+    """Mostra uma persona: aparência, voz e o que ela sabe fazer (expressões e gestos)."""
+    from .pipeline.personas import get_persona
+
+    try:
+        persona = get_persona(persona_id)
+    except VOICE_ERRORS as exc:
+        _fail(str(exc))
+    console.print(
+        f"{persona['name']} ({persona['id']}), tipo {persona['kind']}", markup=False, highlight=False
+    )
+    console.print(f"  voz: {persona['voice'] or 'automática'}", markup=False, highlight=False)
+    for key, value in persona["appearance"].items():
+        console.print(f"  {key}: {value}", markup=False, highlight=False)
+    console.print(f"  expressões: {', '.join(persona['expressions'])}", markup=False, highlight=False)
+    console.print(f"  gestos: {', '.join(persona['gestures'])}", markup=False, highlight=False)
+    if persona["builtin"]:
+        console.print("  persona pronta: somente leitura", markup=False, highlight=False)
+
+
+@persona_app.command("edit")
+def persona_edit(
+    persona_id: Annotated[str, typer.Argument(help="Id da persona (uma das suas).")],
+    name: Annotated[str | None, typer.Option(help="Novo nome.")] = None,
+    voice: Annotated[str | None, typer.Option(help="Nova voz (id da biblioteca).")] = None,
+    skin: Annotated[str | None, typer.Option(help="Tom de pele, #RRGGBB.")] = None,
+    hair_color: Annotated[str | None, typer.Option(help="Cor do cabelo, #RRGGBB.")] = None,
+    hair_style: Annotated[str | None, typer.Option(help="Estilo do cabelo: short, long ou bun.")] = None,
+    eye_color: Annotated[str | None, typer.Option(help="Cor dos olhos, #RRGGBB.")] = None,
+    outfit_color: Annotated[str | None, typer.Option(help="Cor da roupa, #RRGGBB.")] = None,
+) -> None:
+    """Muda o nome, a voz ou a aparência de uma persona sua (só o que for dado muda)."""
+    from .pipeline.personas import edit_persona
+
+    changes: dict = {}
+    if name is not None:
+        changes["name"] = name
+    if voice is not None:
+        changes["voice"] = voice
+    appearance = _appearance_from_options(
+        skin=skin,
+        hair_color=hair_color,
+        hair_style=hair_style,
+        eye_color=eye_color,
+        outfit_color=outfit_color,
+    )
+    if appearance:
+        changes["appearance"] = appearance
+    if not changes:
+        _fail("Nada a mudar: informe --name, --voice ou um campo da aparência.")
+    try:
+        edit_persona(persona_id, changes)
+    except VOICE_ERRORS as exc:
+        _fail(str(exc))
+    console.print(f"[green]Persona atualizada:[/green] {persona_id}")
+
+
+@persona_app.command("remove")
+def persona_remove(persona_id: Annotated[str, typer.Argument(help="Id da persona (uma das suas).")]) -> None:
+    """Apaga uma persona sua. As prontas não podem ser apagadas."""
+    from .pipeline.personas import remove_persona
+
+    try:
+        remove_persona(persona_id)
+    except VOICE_ERRORS as exc:
+        _fail(str(exc))
+    console.print(f"[green]Persona removida:[/green] {persona_id}")
 
 
 queue_app = typer.Typer(
@@ -5038,6 +5204,118 @@ def audio_punch_command(
         duration=round(status.duration, 6),
     )
     _run_wave_edit(spec, op, "Punch-in feito.")
+
+
+# ---------- imagens ----------
+
+image_app = typer.Typer(
+    help="Imagens geradas a partir de uma descrição, no computador e sem internet (precisa do extra `imagem` e do modelo).",
+    no_args_is_help=True,
+)
+app.add_typer(image_app, name="image")
+
+
+@image_app.command("generate")
+def image_generate(
+    description: Annotated[str, typer.Argument(help="O que a imagem mostra, em texto.")],
+    format: Annotated[
+        str, typer.Option("--format", help="Formato da imagem: 9:16, 1:1, 4:5, 16:9 (perto de 1 megapixel).")
+    ] = "9:16",
+    seed: Annotated[
+        int, typer.Option(help="Semente: a mesma descrição com a mesma semente dá a mesma imagem.")
+    ] = 1,
+    variations: Annotated[
+        int, typer.Option(help="Quantas imagens gerar (de 1 a 4; as sementes seguem em sequência).")
+    ] = 1,
+    portrait: Annotated[
+        bool,
+        typer.Option(
+            "--portrait",
+            help="Põe a descrição no molde do retrato da persona realista (de frente, cintura para cima, luz uniforme).",
+        ),
+    ] = False,
+    steps: Annotated[int, typer.Option(help="Passos da difusão (o modelo é destilado para 4).")] = 4,
+    out_dir: Annotated[
+        Path | None, typer.Option("--out-dir", help="Pasta de saída (padrão: output/imagens).")
+    ] = None,
+    translate: Annotated[
+        bool,
+        typer.Option(
+            "--translate/--no-translate",
+            help="Traduz a descrição para o inglês antes de gerar (o gerador acerta bem mais os detalhes em inglês). "
+            "--no-translate manda o texto como veio.",
+        ),
+    ] = True,
+    english: Annotated[
+        str | None,
+        typer.Option(
+            "--english",
+            help="O texto em inglês já pronto: vai ao modelo como está, sem tradução (a descrição continua nos metadados).",
+        ),
+    ] = None,
+) -> None:
+    """Gera imagens a partir de uma descrição. Cada imagem leva minutos; a mesma geração volta do cache."""
+    from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
+
+    from .domain.image_generation import ImageRequestError
+    from .media.image_generator import ImageGenerationError, OpenVinoImageGenerator
+    from .pipeline.image_generation import (
+        MANUAL_TRANSLATOR,
+        ImageOrder,
+        describe_estimate,
+        estimate,
+        export_image,
+        generate_images,
+        resolve_english,
+        unavailable_reason,
+        with_translation,
+    )
+
+    generator = OpenVinoImageGenerator()
+    try:
+        prepared = resolve_english(description, english, translate)
+        if prepared.english:
+            console.print(f"Texto em inglês: {escape(prepared.english)}", highlight=False)
+            if prepared.from_cache:
+                console.print("  a tradução veio do cache (o Ollama não foi chamado)", highlight=False)
+            elif prepared.model != MANUAL_TRANSLATOR:
+                console.print(
+                    f"  traduzido por {escape(str(prepared.model))} em {prepared.seconds:.1f} s",
+                    highlight=False,
+                )
+        if prepared.warning:
+            console.print(f"[yellow]{escape(prepared.warning)}[/yellow]")
+        order = with_translation(ImageOrder(description, format, portrait, seed, variations, steps), prepared)
+        time, cached = estimate(order, generator)
+        if time.images:
+            reason = unavailable_reason()
+            if reason:
+                _fail(escape(reason))  # o `.[imagem]` do pip não pode virar marcação do Rich
+        console.print(f"Estimativa: {describe_estimate(time, generator.has_gpu())}", highlight=False)
+        with Progress(
+            TextColumn("[cyan]{task.description}"),
+            BarColumn(),
+            TimeElapsedColumn(),
+            console=console,
+            transient=True,
+        ) as progress:
+            task = progress.add_task("gerando a imagem", total=1.0)
+            images = generate_images(
+                order,
+                generator,
+                on_progress=lambda fraction: progress.update(task, completed=fraction),
+                log=lambda message: progress.console.print(f"  {escape(message)}", highlight=False),
+                warn=lambda message: progress.console.print(f"  [yellow]{escape(message)}[/yellow]"),
+            )
+    except (ImageRequestError, ImageGenerationError, OSError) as exc:
+        _fail(escape(str(exc)))
+    folder = out_dir or config.OUTPUT_DIR / "imagens"
+    for image in images:
+        destination = export_image(image, folder)
+        origin = "do cache" if image.from_cache else "gerada"
+        console.print(
+            f"[green]Imagem {origin}:[/green] {destination}  (semente {image.seed})", highlight=False
+        )
 
 
 # ---------- modelos ----------

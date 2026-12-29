@@ -98,6 +98,10 @@ HTML_ASSETS_DIR = ASSETS_DIR / "html"  # three.js e lottie-web (MIT), servidos �
 BRANDS_DIR = ASSETS_DIR / "brands"
 SFX_DIR = ASSETS_DIR / "sfx"  # biblioteca de efeitos sonoros (WAV sintetizados pelo DMaker, versionados)
 VOICES_DIR = DATA_DIR / "assets" / "voices"
+# Personas: as do usuário (dado da máquina, fora do git, como as vozes) e as prontas, versionadas e somente leitura.
+PERSONAS_DIR = DATA_DIR / "assets" / "personas"
+PERSONA_PRESETS_DIR = ASSETS_DIR / "persona-presets"
+PERSONA_PAGES_DIR = HTML_ASSETS_DIR / "persona"  # a página de cada motor de persona desenhada no Chromium
 LEXICON_DIR = DATA_DIR / "assets"  # pronunciation.json global e brands/<marca>/pronunciation.json
 CACHE_DIR = DATA_DIR / "cache"
 MEZ_DIR = CACHE_DIR / "mez"
@@ -124,12 +128,22 @@ SPECTROGRAM_DIR = (
 )  # imagens PNG do espectrograma do painel Áudio, por trecho da grade
 VOICE_CACHE_DIR = CACHE_DIR / "voice"
 STEMS_DIR = CACHE_DIR / "stems"  # voz e fundo separados (isolamento vocal), por trecho de arquivo
+IMAGES_DIR = (
+    CACHE_DIR / "images"
+)  # imagens geradas a partir de uma descrição (DMK-80), um PNG por conteúdo: refazer o mesmo pedido não gera de novo
+OPENVINO_CACHE_DIR = (
+    CACHE_DIR / "openvino"
+)  # kernels que o OpenVINO compila para a GPU na primeira carga do gerador de imagem (ocupa GBs; recompilar leva minutos)
 # Voz usada quando a narração não escolhe uma. Vazio (padrão) é a voz automática do OmniVoice; defina
 # DMAKER_DEFAULT_VOICE=dora para um rascunho rápido com o Kokoro, por exemplo.
 DEFAULT_VOICE_ID = os.environ.get("DMAKER_DEFAULT_VOICE") or None
 # Modelo do Ollama que traduz as falas da dublagem. gpt-oss:20b traduz bem e cabe nos 32 GB de RAM; em CPU é
 # lento (minutos por lote), então quem tiver outro modelo melhor ajusta por DMAKER_TRANSLATE_MODEL.
 TRANSLATE_MODEL = os.environ.get("DMAKER_TRANSLATE_MODEL") or "gpt-oss:20b"
+# Modelo do Ollama que traduz a descrição de uma imagem para o inglês antes de gerar (DMK-81). O gemma3:4b tem 3,4 GB e
+# sai da memória logo depois de responder; o gpt-oss:20b da dublagem (13 GB) não cabe junto do gerador de imagem em 16 GB
+# de RAM. Ajuste por DMAKER_IMAGE_TRANSLATE_MODEL.
+IMAGE_TRANSLATE_MODEL = os.environ.get("DMAKER_IMAGE_TRANSLATE_MODEL") or "gemma3:4b"
 JOBS_DIR = CACHE_DIR / "jobs"
 MODELS_DIR = CACHE_DIR / "models"
 OUTPUT_DIR = DATA_DIR / "output"

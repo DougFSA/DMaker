@@ -57,6 +57,7 @@ def isolated_data(request, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("DMAKER_DATA_DIR", str(data))
     if os.environ.get("DMAKER_VOICE_SMOKE") != "1":
         _never_download_the_preview_model(monkeypatch)
+    _never_call_ollama_to_translate_image_descriptions(monkeypatch)
     _reset_process_state(monkeypatch)
     yield data
     _reset_process_state(monkeypatch)
@@ -71,6 +72,20 @@ def _never_download_the_preview_model(monkeypatch) -> None:
     from dmaker.pipeline import person_layer
 
     monkeypatch.setattr(person_layer, "fetch_preview_model", lambda name: Path(name))
+
+
+def _never_call_ollama_to_translate_image_descriptions(monkeypatch) -> None:
+    """A tradução da descrição da imagem conversa com o Ollama do computador: nos testes ela finge que ele está fora do
+    ar (a imagem sai com o texto como veio e o aviso). Quem quer testar a tradução injeta o seu tradutor."""
+    from dmaker.pipeline import image_generation
+
+    from .image_fakes import FakeTranslator
+
+    monkeypatch.setattr(
+        image_generation,
+        "default_translator",
+        lambda: FakeTranslator(check_error="o Ollama não respondeu (teste)"),
+    )
 
 
 def _reset_process_state(monkeypatch) -> None:

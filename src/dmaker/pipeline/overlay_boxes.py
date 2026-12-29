@@ -24,6 +24,7 @@ from ..domain.spec import (
     AudiogramOverlay,
     HtmlOverlay,
     ImageOverlay,
+    PersonaOverlay,
     ProgressBar,
     Project,
     TextOverlay,
@@ -32,8 +33,11 @@ from ..domain.spec import (
 from ..filtergraph.audiogram import audiogram_expressions
 from ..filtergraph.expressions import evaluate
 from ..filtergraph.overlays import image_overlay_origin, image_overlay_size
+from ..filtergraph.persona_rect import persona_overlay_rect
 from ..filtergraph.pip import pip_origin, pip_size
+from ..media import fonts
 from ..media.ffmpeg import FFmpegError
+from ..text.caption_band import project_caption_band
 from ..text.overlays import Canvas, MeasureFn, TextLayout, layout_text_overlay
 from .context import Prober
 from .textlayer import resolve_overlay_image
@@ -399,6 +403,24 @@ def _audiogram_box(context: BoxContext, index: int, overlay: AudiogramOverlay) -
     return _locked(index, overlay, "audiogram", "O audiograma ainda não se move no quadro.", rect=rect)
 
 
+# ---------- persona ----------
+
+
+def _caption_band(context: BoxContext) -> tuple[float, float] | None:
+    """A faixa da legenda queimada (None sem legenda), a mesma que o render usa para subir a persona."""
+    canvas = Canvas(context.width, context.height, context.safe, context.theme, total=0.0)
+    return project_caption_band(context.project, canvas, measure=context.measure or fonts.measure_rendered)
+
+
+def _persona_box(context: BoxContext, index: int, overlay: PersonaOverlay) -> OverlayBox:
+    """O quadro da persona no canto, do tamanho e no lugar em que a montagem o põe (as mesmas contas do render)."""
+    left, top, width, height = persona_overlay_rect(
+        overlay, context.width, context.height, context.scale, context.safe, _caption_band(context)
+    )
+    rect = (float(left), float(top), float(width), float(height))
+    return _locked(index, overlay, "persona", "A persona ainda não se move no quadro.", rect=rect)
+
+
 # Como cada tipo de sobreposição vira caixa. Um tipo novo entra aqui, com o seu calculador.
 CALCULATORS: dict[type, tuple[str, Calculator]] = {
     TextOverlay: ("text", _text_box),
@@ -407,6 +429,7 @@ CALCULATORS: dict[type, tuple[str, Calculator]] = {
     HtmlOverlay: ("html", _html_box),
     ProgressBar: ("progress-bar", _progress_bar_box),
     AudiogramOverlay: ("audiogram", _audiogram_box),
+    PersonaOverlay: ("persona", _persona_box),
 }
 
 # O que um calculador levanta quando a sobreposição não tem lugar calculável: a caixa fica sem área e diz o motivo.

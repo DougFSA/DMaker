@@ -38,6 +38,29 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## ditto-talkinghead (Ant Group)
+
+- **Onde:** `src/dmaker/vendor/ditto/` (o código que anima a persona realista: uma foto e a fala viram o vídeo da pessoa
+  falando) e `src/dmaker/media/ditto_*.py` (o caminho rápido e o worker, código do DMaker).
+- **Projeto:** https://github.com/antgroup/ditto-talkinghead, commit **c3e47ee**.
+- **Licença:** Apache-2.0, texto em `src/dmaker/vendor/ditto/LICENSE`. A origem e o que foi mudado estão no `NOTICE` da pasta.
+- **Pesos:** Apache-2.0, baixados para `cache/models` (`dmaker models download persona-realista`) na revisão
+  e4a2f60328ee7c32af585ac4b3cce299e4c8e254 de digital-avatar/ditto-talkinghead, conferidos por SHA-256. O InsightFace
+  que o ditto original usa não é usado (uso não comercial).
+
+## FLUX.2 klein 4B e Qwen3 4B (gerador de imagem)
+
+- **Onde:** `src/dmaker/media/image_*.py` (o worker e o protocolo, código do DMaker). Os pesos não vão no git nem no
+  pacote: `dmaker models download gerador-imagem` baixa 4,4 GB para `cache/models/flux2-klein-4b-int4-ov`.
+- **Projeto:** https://huggingface.co/OpenVINO/FLUX.2-klein-4B-int4-ov, na revisão
+  bbe14e71af1b35e23613fc50cefe669ba90bdb81: o FLUX.2 klein 4B do Black Forest Labs
+  (https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) convertido para OpenVINO e comprimido para int4 pela
+  Intel (NNCF). O codificador de texto do pacote é o Qwen3 4B (Alibaba Cloud, https://huggingface.co/Qwen/Qwen3-4B).
+- **Licença:** Apache-2.0 nos dois (o `LICENSE.md` do FLUX.2 klein 4B é o texto da Apache 2.0; o do Qwen3 4B também é
+  Apache-2.0). Uso comercial permitido. Toda imagem gerada leva nos metadados do PNG a marca de que foi feita por IA.
+- **Pacotes:** `openvino`, `openvino-genai` e `openvino-tokenizers` 2026.5 (Apache-2.0), pelo extra `imagem`, sem o
+  `openvino-telemetry`.
+
 ## OpenVoice V2 (MyShell.ai)
 
 - **Onde:** `src/dmaker/voice/third_party/openvoice/` (conversor de timbre).

@@ -1073,6 +1073,18 @@ def _export_via_ui(name_or_path: str, presets: list[str], wait_seconds: float) -
     return {**snapshot, "where": "ui", "url": _ui_job_url(dispatcher.client, name_or_path, job_id)}
 
 
+def _persona_forecast(name_or_path: str) -> str | None:
+    """A previsão do tempo das personas realistas do projeto (None sem nenhuma): vai na resposta do render_project,
+    porque o job de uma persona realista leva muito mais que a espera da chamada. Nunca derruba o render."""
+    from .pipeline.persona_render import PersonaStage
+    from .pipeline.projects import load_project
+
+    try:
+        return PersonaStage().realistic_forecast_of(load_project(name_or_path), dry_run=False)
+    except Exception:  # noqa: BLE001 - é só um aviso; quem decide o erro de verdade é o render
+        return None
+
+
 def _render(
     job: Job,
     name_or_path: str,
@@ -1131,7 +1143,8 @@ def _qa_text_for_output(project: Project, preset: str | None, output: Path) -> s
         "Renderiza o projeto. preview=true gera uma versão rápida em baixa resolução para conferir. "
         "show_ui=true (padrão) abre a interface gráfica para o usuário acompanhar o andamento; use "
         "show_ui=false só se ele pedir para não abrir. Espera até wait_seconds; se ainda estiver "
-        "rodando devolve job_id para consultar com job_status."
+        "rodando devolve job_id para consultar com job_status. Com persona realista no projeto, a resposta traz "
+        "`forecast`: o tempo estimado (teto, se nada estiver em cache)."
     )
 )
 def render_project(
@@ -1148,6 +1161,8 @@ def render_project(
     """`segments` = "12-20" renderiza só esses trechos (sem sobreposições/legendas), para revisar vídeos longos."""
     if preset:
         resolve_output(preset)
+    forecast = _persona_forecast(name_or_path)
+    extra = {"forecast": forecast} if forecast else {}
     if show_ui:
         via_ui = _render_via_ui(
             name_or_path,
@@ -1162,13 +1177,13 @@ def render_project(
             wait_seconds,
         )
         if via_ui is not None:
-            return via_ui
+            return {**via_ui, **extra}
     job = jobs.start(
         f"render {name_or_path} ({'preview' if preview else preset or 'final'})",
         lambda job: _render(job, name_or_path, preview, preset, force, guides, no_captions, segments),
     )
     jobs.wait(job, wait_seconds)
-    return {**job.snapshot(), "result": job.result}
+    return {**job.snapshot(), "result": job.result, **extra}
 
 
 @server.tool(
@@ -2444,6 +2459,152 @@ def _lexicon_store():
     from .voice.lexicon_store import LexiconStore
 
     return LexiconStore()
+
+
+# ---------- personas ----------
+
+
+@server.tool(
+    description=(
+        "Personas: personagens reutilizáveis que falam no vídeo. Cada uma tem id, nome, tipo (2d: ilustrada; 3d: personagem 3D), voz "
+        "(id de list_voices), aparência e as expressões e gestos que sabe fazer. As prontas (builtin) são somente "
+        "leitura. Use o id em `timeline` (trecho `type: persona`, tela cheia) ou em `overlays` (`type: persona`, num "
+        "canto sobre outro trecho)."
+    )
+)
+def list_personas() -> list[dict]:
+    from .pipeline.personas import list_personas as _list
+
+    return _list()
+
+
+@server.tool(description="Mostra uma persona: aparência, voz, expressões e gestos.")
+def get_persona(persona_id: str) -> dict:
+    from .pipeline.personas import get_persona as _get
+
+    return _get(persona_id)
+
+
+@server.tool(
+    description=(
+        "Cria uma persona. `kind`: 2d, 3d ou realistic. `voice`: id de list_voices (sem ela, a voz automática). `appearance` (2d): "
+        "skin, hair_color, eye_color, outfit_color em #RRGGBB e hair_style (short, long ou bun); (3d): outfit_color em "
+        "#RRGGBB (a roupa do personagem pronto, lisa) e model (mpfb, o personagem pronto, que precisa de "
+        "`dmaker models download persona3d-mpfb`); (realistic): `photo` é o caminho de uma foto .jpg ou .png (lado menor de "
+        "pelo menos 512 px) copiada para a persona, e o render precisa dos pacotes e dos modelos de "
+        "`dmaker models download persona-realista` (e leva minutos por clipe); o que faltar usa o padrão."
+    )
+)
+def create_persona(
+    name: str,
+    kind: str = "2d",
+    voice: str | None = None,
+    appearance: dict | None = None,
+    photo: str | None = None,
+) -> dict:
+    from .pipeline.personas import create_persona as _create
+
+    return _create(name, kind, voice, appearance, photo=photo)
+
+
+@server.tool(
+    description="Muda uma persona sua: name, voice e/ou appearance (só os campos dados mudam). As prontas não mudam."
+)
+def edit_persona(
+    persona_id: str, name: str | None = None, voice: str | None = None, appearance: dict | None = None
+) -> dict:
+    from .pipeline.personas import edit_persona as _edit
+
+    changes: dict = {}
+    if name is not None:
+        changes["name"] = name
+    if voice is not None:
+        changes["voice"] = voice
+    if appearance:
+        changes["appearance"] = appearance
+    if not changes:
+        raise ValueError("Nada a mudar: informe name, voice ou appearance.")
+    return _edit(persona_id, changes)
+
+
+@server.tool(description="Apaga uma persona sua (as prontas não podem ser apagadas).")
+def remove_persona(persona_id: str) -> dict:
+    from .pipeline.personas import remove_persona as _remove
+
+    _remove(persona_id)
+    return {"removed": persona_id}
+
+
+@server.tool(
+    description=(
+        "Gera uma imagem a partir de uma descrição em texto, no computador e sem internet (FLUX.2 klein 4B no vídeo "
+        "integrado Intel; precisa do extra `imagem` e de `dmaker models download gerador-imagem`). Leva minutos por "
+        "imagem (a primeira carga do modelo, mais): devolve job_id para consultar com job_status, que mostra o "
+        "progresso por passo; `wait_seconds` espera um pouco pelo resultado. `format`: 9:16, 1:1, 4:5 ou 16:9 "
+        "(perto de 1 megapixel). `portrait=true` põe a descrição no molde do retrato da persona realista (de "
+        "frente, cintura para cima, luz uniforme): use para a foto de uma persona realista (create_persona, kind "
+        "realistic, photo = o caminho devolvido). `variations` de 1 a 4 (as sementes seguem a partir de `seed`). A "
+        "mesma geração volta do cache na hora. Todo PNG leva nos metadados que foi gerado por IA, o modelo, a "
+        "semente, os passos e a descrição; não descreva uma pessoa real. `output_dir`: pasta da cópia (padrão output/imagens). "
+        "Tradução: o gerador acerta os detalhes (cor do cabelo, olhos, roupa) bem mais em inglês, então a descrição é "
+        "traduzida por um modelo local do Ollama (gemma3:4b) antes de gerar, e a tradução fica guardada. Quem chama "
+        "pode mandar o `english` pronto (vai ao modelo como está, sem tradução e sem carregar o Ollama: "
+        "escreva-o você mesmo) ou `translate=false` para mandar a descrição como veio. O resultado traz `english` (o texto que "
+        "foi ao modelo, ou null) e `translation_warning` (preenchido quando não deu para traduzir e a imagem saiu "
+        "com o texto como veio)."
+    )
+)
+def generate_image(
+    description: str,
+    format: str = "9:16",
+    portrait: bool = False,
+    seed: int = 1,
+    variations: int = 1,
+    steps: int = 4,
+    output_dir: str | None = None,
+    wait_seconds: float = 0,
+    english: str | None = None,
+    translate: bool = True,
+) -> dict:
+    from .domain.image_generation import ImageRequestError
+    from .media.image_generator import OpenVinoImageGenerator
+    from .pipeline.image_generation import (
+        ImageOrder,
+        describe_estimate,
+        estimate,
+        image_job_work,
+        resolve_english,
+        unavailable_reason,
+        with_translation,
+    )
+
+    generator = OpenVinoImageGenerator()
+    try:
+        prepared = resolve_english(description, english, translate)
+        order = with_translation(ImageOrder(description, format, portrait, seed, variations, steps), prepared)
+        time_estimate, cached = estimate(order, generator)
+    except ImageRequestError as exc:
+        raise ValueError(str(exc)) from exc
+    if time_estimate.images:
+        reason = unavailable_reason()
+        if reason:
+            raise ValueError(reason)
+    folder = Path(output_dir) if output_dir else config.OUTPUT_DIR / "imagens"
+    job = jobs.start(
+        "gerar imagem a partir de uma descrição",
+        lambda job: image_job_work(job, order, folder, generator),
+        meta={"cancellable": True},
+    )
+    jobs.wait(job, wait_seconds)
+    return {
+        **job.snapshot(),
+        "estimate": describe_estimate(time_estimate, generator.has_gpu()),
+        "estimate_seconds": round(time_estimate.total_seconds),
+        "from_cache": cached,
+        "english": prepared.english,
+        "translation_warning": prepared.warning,
+        "result": job.result,
+    }
 
 
 def _voice_library():

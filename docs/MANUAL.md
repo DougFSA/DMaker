@@ -24,7 +24,7 @@ Três palavras aparecem o tempo todo, e já valem aqui: a **spec** é o arquivo 
 
 <!-- dmaker:gerado indice -->
 
-São 60 tarefas. A última coluna diz se o agente local (`dmaker agent`) já tem todas as ferramentas da tarefa; quando não tem, ela fica para o Claude, para a interface ou para a CLI.
+São 62 tarefas. A última coluna diz se o agente local (`dmaker agent`) já tem todas as ferramentas da tarefa; quando não tem, ela fica para o Claude, para a interface ou para a CLI.
 
 **Tarefas de vídeo**
 
@@ -49,6 +49,8 @@ São 60 tarefas. A última coluna diz se o agente local (`dmaker agent`) já tem
 | [Fazer vários vídeos de uma planilha](#fazer-vários-vídeos-de-uma-planilha) | Gera um vídeo por linha de uma planilha (CSV, XLSX ou JSON), todos sobre o mesmo modelo de projeto, com validação antes, pausa e retomada. | sim |
 | [Exportar o vídeo para outras plataformas](#exportar-o-vídeo-para-outras-plataformas) | Gera o mesmo projeto em vários formatos de uma vez (Reels, Shorts, Facebook, feed), cada um com o tamanho, a zona segura e o limite da plataforma. | sim |
 | [Conferir o vídeo antes de publicar](#conferir-o-vídeo-antes-de-publicar) | Roda as checagens automáticas em texto (duração, zona segura, ritmo de leitura, contraste, legendas e o arquivo renderizado) sem gastar tempo olhando imagem. | ainda não: `contact_sheet` |
+| [Fazer uma persona falar no vídeo](#fazer-uma-persona-falar-no-vídeo) | Põe uma personagem ilustrada (2D), um personagem 3D ou uma pessoa de verdade, a partir de uma foto (realista), falando no vídeo, em tela cheia ou num canto, com a boca seguindo a fala; nos dois primeiros também há piscadas, gestos e troca de expressão nas marcas que você escolher. | ainda não: `create_persona`, `list_personas` |
+| [Gerar uma imagem a partir de uma descrição](#gerar-uma-imagem-a-partir-de-uma-descrição) | Cria uma imagem a partir de um texto, no seu computador, sem internet e sem placa NVIDIA, no formato do vídeo (9:16, 1:1, 4:5 ou 16:9); o uso principal é a **foto da persona realista**, descrita em palavras no lugar de enviada. | ainda não: `generate_image`, `create_persona` |
 
 **Tarefas de voz e áudio**
 
@@ -174,7 +176,7 @@ Os pesos do OmniVoice (a voz padrão da narração) são **CC BY-NC 4.0**, por c
 
 ### Montar e publicar o pacote (quem lança a versão)
 
-`dmaker release build` gera os dois instaladores em `releases/v<versão>` (`--plataforma windows|linux|todas`; o Linux é montado num contêiner Docker `ubuntu:22.04`), com o `SHA256SUMS.txt` e as `NOTAS.md`. Depois do release e da tag, `dmaker release publish --versao <X>` sobe tudo para a aba Releases pelo `gh`: recusa sem a tag no `origin`, com a versão do pacote diferente da tag, com arquivo de 2 GiB ou mais ou com SHA-256 que não bate, e pode ser repetido depois de uma queda (só sobe o que falta).
+`dmaker release build` gera os dois instaladores em `releases/v<versão>` (`--plataforma windows|linux|todas`; o Linux é montado num contêiner Docker `ubuntu:22.04`), com o `SHA256SUMS.txt` e as `NOTAS.md`. Depois do release e da tag, `dmaker release publish --versao <X>` sobe tudo para a aba Releases pelo `gh`: recusa sem a tag no `origin`, com a versão do pacote diferente da tag, com arquivo de 2 GiB ou mais ou com SHA-256 que não bate, e pode ser repetido depois de uma queda (só sobe o que falta e, no fim, publica a release que a queda deixou como rascunho).
 
 ---
 
@@ -1010,7 +1012,7 @@ Este comando só transcreve e grava `.srt` e `.json`. A troca de palavras em um 
 
 #### Como conferir
 
-Gere a prévia e procure a palavra: o próximo render usa o texto corrigido, sem transcrever de novo (a transcrição fica em cache enquanto as fontes não mudam).
+Gere a prévia e procure a palavra: o próximo render usa o texto corrigido, sem transcrever de novo. A transcrição corrigida vale enquanto a fala não mudar: acrescentar ou trocar cartões, imagens e textos não a refaz, e um cartão que empurra a fala (no início do vídeo, por exemplo) leva as legendas junto, no tempo certo. Se a fala mudar (outro corte do clipe, outra fonte, outro modelo), a transcrição é refeita e a versão corrigida fica guardada em `captions.auto.editado-<id>.json`, com um aviso no render, para reaplicar as correções.
 
 #### Se der errado
 
@@ -1843,6 +1845,162 @@ A zona segura vale para o texto, para a imagem e o vídeo sobreposto postos por 
 - **Texto, imagem, vídeo sobreposto ou composição em HTML fora da zona segura**: mova o item (`position`, `region` ou `x` e `y`), diminua-o (`width`, ou `style.max_width` no texto) ou encurte o texto.
 - **Loudness longe de -14**: confira `audio.normalize` (padrão `two-pass`).
 - **Quadros pretos**: um trecho com `fade_in`/`fade_out` longo, ou um clipe que acaba antes do previsto.
+
+---
+
+### Fazer uma persona falar no vídeo
+<!-- tarefa: persona -->
+Põe uma personagem ilustrada (2D), um personagem 3D ou uma pessoa de verdade, a partir de uma foto (realista), falando no vídeo, em tela cheia ou num canto, com a boca seguindo a fala; nos dois primeiros também há piscadas, gestos e troca de expressão nas marcas que você escolher.
+
+#### Quando usar
+
+Você quer um apresentador sem gravar ninguém: ele fala o texto que você escrever, com a voz que escolher. Uma **persona** é um cadastro (nome, tipo, voz e aparência) que vale em qualquer projeto; as prontas (`bia`, `caio`, `lia`) não mudam.
+
+**Pedidos que levam a esta tarefa:**
+- "Cria uma persona ilustrada chamada Marina com cabelo em coque"
+- "Põe a persona no canto do vídeo falando por cima"
+- "Faz um vídeo comigo falando este texto, a partir desta foto"
+
+#### Antes de começar
+
+- Tipos: **2d** (desenhado pelo DMaker, não baixa nada) e **3d** (glTF; antes, `dmaker models download persona3d-mpfb`). Os dois desenham no Chromium (`dmaker setup --html`).
+- Voz: da biblioteca (`dmaker voice list`); sem ela, a automática.
+- **Realista** (uma foto que fala): sem placa NVIDIA e sem internet. Instale uma vez `pip install -e .[persona-realista]` e `dmaker models download persona-realista` (uns 2,3 GB). Foto .jpg ou .png, lado menor de 512 px; **use só foto sua ou de quem autorizou o uso da imagem**. Sem expressões nem gestos. **Sem foto?** Gere uma pela descrição: veja "Gerar uma imagem a partir de uma descrição".
+- Expressões do 2d e do 3d: `neutral`, `happy`, `sad`, `surprised`. Gestos: `nod`, `shake`, `tilt`, `wave`; o 3d tem ainda `handup`, `index`, `ok`, `thumbup`, `thumbdown`, `side`, `shrug`.
+- Aparência: 2d `skin`, `hair_color`, `eye_color`, `outfit_color` (`#RRGGBB`), `hair_style` (`short`, `long`, `bun`); 3d `outfit_color`, `model`.
+
+#### Pela IA
+
+Diga: "Cria a persona Marina (2d, voz dora) e faz um vídeo vertical dela falando este texto em tela cheia; alegre aos 3 segundos e acena aos 5." As ferramentas de persona não estão no kit do agente local (Ollama): use o Claude, a CLI ou a interface.
+
+**Tempos e licenças**
+
+- 2d e 3d só com CPU, 30 s de fala em 1080x1920: 19 min (2d), 32 min (3d), 6 min (3d no canto); o clipe fica em cache.
+- Tempo da realista (Intel Iris Xe, computador livre): uns 2 min de preparo por clipe e uns 100 s por segundo de fala na GPU integrada; só CPU, uns 19 min por segundo. O render avisa a estimativa antes de começar, pede uns 4,5 GB de memória livre e reaproveita o clipe do cache ao repetir.
+- Se faltar algo, a mensagem do render diz o comando; o `dmaker doctor` mostra o motor realista e a RAM total. Com o aviso "Pouca memória livre", feche outros programas.
+- Licenças do pacote da realista: uso comercial (Apache-2.0 e MIT); a origem da base do hubert não é declarada (`LICENCAS.txt`).
+
+
+#### Chamadas das ferramentas
+
+```json
+[
+  {"tool": "create_persona", "arguments": {"name": "Marina", "kind": "2d", "voice": "dora", "appearance": {"hair_style": "bun"}}, "para": "cadastrar a persona"},
+  {"tool": "create_persona", "arguments": {"name": "Rosto", "kind": "realistic", "voice": "dora", "photo": "C:/fotos/rosto.jpg"}, "para": "cadastrar a realista pela foto"},
+  {"tool": "list_personas", "arguments": {}, "para": "ver as personas e o que cada tipo aceita"},
+  {"tool": "render_project", "arguments": {"name_or_path": "apresentacao", "preview": true}, "para": "conferir um projeto com trecho persona"}
+]
+```
+
+#### Pela interface
+
+Interface nova, **Personas**: lista as **Prontas** (só leitura) e **Minhas personas**; o formulário cria e edita (**Nome**, **Tipo**, **Voz**, **Aparência**) e **Apagar** pede confirmação. No tipo 3D sem o modelo, a tela mostra o comando que baixa e o link para **Modelos**. Escolha uma persona para ver a **Prévia** (uma frase dela falando) ou **Usar em um projeto** (tela cheia ou canto).
+
+Para a persona **Realista (uma foto que fala)**, escolha o tipo, informe **Nome** e **Voz** e envie a **Foto** (o servidor confere o formato e o tamanho) ou, sem foto, **Ou gere a foto pela descrição** (veja "Gerar uma imagem a partir de uma descrição"); a lista e o detalhe mostram a miniatura da foto, e a tela lembra: "Use só foto sua ou de quem autorizou o uso da imagem." e "Só a expressão da foto; sem gestos." Ao lado do botão da **Prévia** aparece quanto ela deve levar neste computador (por exemplo, "uns 11 min", na GPU integrada), e o andamento do desenho vem no progresso do job. **Usar em um projeto** funciona igual, em tela cheia ou no canto.
+
+#### Pela CLI
+
+```powershell
+dmaker persona create "Marina" --kind 2d --voice dora --hair-style bun
+dmaker persona create "Rafael" --kind 3d --outfit-color "#2E5E4E"
+dmaker persona create "Rosto" --kind realistic --voice dora --photo C:otos
+osto.jpg
+dmaker persona list
+```
+
+Em tela cheia, no `timeline`:
+
+```json
+{"type": "persona", "persona": "marina", "speech": {"text": "Olá, eu sou a Marina."},
+ "marks": [{"at": 3.0, "expression": "happy"}, {"at": 5.5, "gesture": "wave"}]}
+```
+
+No canto, em `overlays` (`position`, `width`, `background`, `shape` como no picture-in-picture):
+
+```json
+{"type": "persona", "persona": "rafael", "start": 1.0, "speech": {"text": "Olha só."}, "background": "#D9E4F2"}
+```
+
+A realista no canto sempre sai recortada em `shape` (`rounded`, `circle` ou `rect`); nas outras, `shape` só vale com `background`. Com legenda no vídeo, a persona num canto de baixo fica acima da legenda. `marks` conta segundos desde o início da fala. A fala é `text` ou `audio`.
+
+#### Como conferir
+
+`dmaker validate` confere a persona e as marcas;  o log do render e o campo `forecast` do `render_project` dizem até quanto a realista deve levar; `dmaker render NOME --preview --no-ui` e `dmaker qa` conferem a duração contra a fala real, em `persona_speech.json` na pasta do projeto.
+
+#### Se der errado
+
+- **"O personagem da persona 3D ainda não foi baixado"**: `dmaker models download persona3d-mpfb`.
+- **Chromium ausente**: `dmaker setup --html`.
+
+---
+
+### Gerar uma imagem a partir de uma descrição
+<!-- tarefa: imagem -->
+Cria uma imagem a partir de um texto, no seu computador, sem internet e sem placa NVIDIA, no formato do vídeo (9:16, 1:1, 4:5 ou 16:9); o uso principal é a **foto da persona realista**, descrita em palavras no lugar de enviada.
+
+#### Quando usar
+
+Você precisa de uma imagem que não tem: uma pessoa inventada para a persona realista, uma cena de apoio, um fundo. Ela sai do FLUX.2 klein 4B (Apache-2.0) no vídeo integrado Intel e leva **minutos por imagem**.
+
+**Pedidos que levam a esta tarefa:**
+- "Gera a foto de uma persona: loira jovem, olhos claros, rabo de cavalo"
+- "Cria uma imagem vertical de um escritório moderno com plantas"
+- "Quero escolher entre quatro rostos para a minha persona"
+
+#### Antes de começar
+
+- Uma vez só: `pip install -e .[imagem]` (`openvino`, `openvino-genai` e `openvino-tokenizers`, os três na versão 2026.5; se o pip trouxer o `openvino-telemetry`, instale os três com `--no-deps`) e `dmaker models download gerador-imagem` (4,4 GB, Apache-2.0). Depois não precisa de internet.
+- O gerador usa uns 7 GB de memória: com menos de 6 GB livres o DMaker avisa.
+- **Não descreva uma pessoa real**: a imagem dela é o rosto dela. Descreva alguém inventado. Todo PNG leva a marca de IA.
+- Um só gerador usa a GPU por vez; o segundo espera a vez.
+- **Pode escrever em português**: o DMaker traduz a descrição para o inglês antes de gerar (o gerador erra a cor do cabelo em português), com o `gemma3:4b` do Ollama (`ollama pull gemma3:4b`, 3,4 GB, opcional). Sem ele a imagem sai com o texto em português e um aviso. `DMAKER_IMAGE_TRANSLATE_MODEL` troca o modelo.
+
+#### Pela IA
+
+Diga: "Gera a foto de uma persona realista: loira jovem, olhos claros, rabo de cavalo, e mostra as opções." A IA chama `generate_image` com `portrait: true` (o molde do retrato: de frente, cintura para cima, boca fechada, luz uniforme), acompanha o job e devolve os caminhos; com o escolhido, `create_persona` (`kind: realistic`, `photo`). O resultado traz `english` (o texto que foi ao modelo) e `translation_warning`; quem chama pode mandar o `english` pronto ou `translate: false`. Fora do kit do agente local (Ollama): use o Claude, a CLI ou a interface.
+
+**Tempos e licenças** (Intel Iris Xe, 15,7 GB de RAM, computador livre)
+
+- GPU integrada, 4 passos: uma 9:16 (720x1280) leva de 5 a 6 min e uma 1:1 (992x992) uns 6 min. O modelo carrega uma vez por pedido: 40 a 80 s com o cache da compilação e de 1,5 a 6 min na primeira vez; variações dividem essa carga.
+- Só CPU, `DMAKER_IMAGE_DEVICE=CPU`: uma de 512x512 levou 11,5 min; uma 9:16 passaria de 45 min.
+- Pico de memória medido: 5,6 a 7,1 GB na GPU. O cache da compilação (`cache/openvino`, 4,6 GB) sai com `dmaker clean --openvino`; as imagens (`cache/images`) voltam na hora com a mesma descrição, formato, semente e passos, e saem com `dmaker clean --images`.
+- FLUX.2 klein 4B e o Qwen3 4B que vem junto são Apache-2.0: uso comercial permitido (`LICENCAS.txt`). O modelo nunca vai no instalador.
+
+#### Chamadas das ferramentas
+
+```json
+[
+  {"tool": "generate_image", "arguments": {"description": "loira jovem, olhos claros, rabo de cavalo", "portrait": true, "format": "9:16", "variations": 2, "seed": 1, "wait_seconds": 5}, "para": "gerar duas opções da foto da persona (devolve o job)"},
+  {"tool": "job_status", "arguments": {"job_id": "o job devolvido"}, "para": "ver o progresso por passo e, no fim, os caminhos dos PNGs"},
+  {"tool": "create_persona", "arguments": {"name": "Clara", "kind": "realistic", "voice": "dora", "photo": "output/imagens/imagem-1-ab12cd34.png"}, "para": "criar a persona realista com a imagem escolhida"}
+]
+```
+
+#### Pela interface
+
+Interface nova, **Personas**: no tipo **Realista (uma foto que fala)**, abaixo do envio da foto, **Ou gere a foto pela descrição**. Escreva a **Descrição da pessoa** (em português ou inglês). Logo abaixo está o **Texto que vai ao modelo (em inglês)**: clique em **Traduzir** para o DMaker preencher o campo, corrija à mão se quiser (o que estiver no campo é o que vai ao modelo) ou deixe vazio, e ao **Gerar a foto** ele traduz primeiro e mostra no campo o texto usado. Mudar a descrição limpa o campo, porque a tradução ficou velha; se não deu para traduzir, a tela mostra o aviso e gera com o texto em português. Escolha **Quantas opções** (1 a 4) e veja a estimativa ("Leva uns 14 min neste computador (GPU integrada), com ele livre."); se faltar o extra ou o modelo, a tela diz o que instalar e leva à tela **Modelos**. **Gerar a foto** começa o job (a barra mostra o passo; **Parar** cancela) e as miniaturas aparecem no fim. Clique na que você quer (com uma só, ela já vem escolhida), dê um **Nome** e **Criar persona**: ela vira a foto.
+
+#### Pela CLI
+
+```powershell
+dmaker image generate "loira jovem, olhos claros, rabo de cavalo" --portrait --seed 1
+dmaker image generate "um escritório moderno com plantas, luz da manhã" --format 16:9 --variations 3
+```
+
+`--portrait` põe a descrição no molde do retrato; sem ele a descrição vai pura. `--format` aceita `9:16` (padrão), `1:1`, `4:5`, `16:9` ou outra razão, com lados múltiplos de 16 e até 1 megapixel (o 9:16 sai em 720x1280). `--variations` (1 a 4) usa sementes em sequência a partir de `--seed`, e o modelo carrega uma vez só. Os PNGs saem em `output/imagens` (`--out-dir` troca). O comando mostra o **Texto em inglês** e a estimativa antes de começar, e o progresso por passo. `--no-translate` manda a descrição como veio; `--english "..."` dá o inglês pronto.
+
+#### Como conferir
+
+Abra o PNG: de frente, cabeça no terço de cima, fundo liso. Os metadados dizem o que ele é (`ai_generated`, `model`, `model_revision`, `seed`, `steps`, `description`, `prompt`, `description_en`, `translator`). Repetir o comando devolve "Imagem do cache" na hora. `dmaker doctor` mostra a linha do gerador e a da tradução da descrição.
+
+#### Se der errado
+
+- **"Faltam pacotes para gerar imagens"**: `pip install -e .[imagem]`.
+- **"O modelo do gerador de imagem ainda não foi baixado"**: `dmaker models download gerador-imagem`.
+- **"Pouca memória livre"** ou `CL_OUT_OF_RESOURCES` da GPU: feche outros programas; se persistir, `DMAKER_IMAGE_DEVICE=CPU` (bem mais lento).
+- **"outro processo está usando a GPU"**: o seu pedido espera a vez.
+- **"Não deu para traduzir a descrição"**: abra o Ollama ou rode `ollama pull gemma3:4b`.
+- **A foto não serve para a persona**: outra `--seed`.
 
 ---
 
@@ -4516,6 +4674,9 @@ Esta seção reúne o que mudou para quem usa desde a versão anterior (v1). Cad
 
 | Chamado | O que você ganhou | Onde está |
 | --- | --- | --- |
+| DMK-81 | A descrição da imagem é traduzida para o inglês antes de gerar, por um modelo local do Ollama (`gemma3:4b`, 3,4 GB, opcional: `ollama pull gemma3:4b`, que sai da memória logo depois de responder), porque o gerador erra detalhes como a cor do cabelo em português: a tradução fica guardada, aparece na tela **Personas** num campo em inglês que dá para editar (**Traduzir**), na CLI (`--no-translate`, `--english`) e no MCP (`english`, `translate`), o PNG guarda `description_en` e `translator`, sem o Ollama a imagem sai com o texto em português e um aviso, e o `dmaker doctor` ganha a linha da tradução | "Gerar uma imagem a partir de uma descrição" |
+| DMK-80 | Gerar imagens a partir de uma descrição, no computador e sem internet (FLUX.2 klein 4B, Apache-2.0, no vídeo integrado Intel): `dmaker image generate`, a ferramenta `generate_image`, o extra `imagem` e `dmaker models download gerador-imagem`; no formato do vídeo (9:16, 1:1, 4:5, 16:9), com o molde do retrato da persona realista, cache por conteúdo e a marca de IA nos metadados do PNG; na tela **Personas**, **Ou gere a foto pela descrição** (estimativa, progresso, miniaturas e a escolhida vira a foto) | "Gerar uma imagem a partir de uma descrição", "Fazer uma persona falar no vídeo" |
+| DMK-74 | Persona realista: uma foto e a fala viram um vídeo da pessoa falando, em tela cheia ou recortada no canto (`rounded`, `circle`), sem placa NVIDIA e sem internet; cadastro pela tela Personas (envio da foto, miniatura, estimativa do tempo antes da prévia), pela CLI (`--photo`) e pelo MCP (`photo`); aviso do tempo e da memória no começo do render. | [Fazer uma persona falar no vídeo](#fazer-uma-persona-falar-no-vídeo) |
 | DMK-71 | Instaladores para Windows e Linux (pacote com Python, FFmpeg, Chromium, Ollama e os modelos, que instala e funciona sem internet), atualizar por cima sem perder os dados, desinstalar, o aviso de uso não comercial do OmniVoice (CC BY-NC) e `dmaker release build` e `dmaker release publish` para quem lança a versão | "Instalar pelo instalador (Windows e Linux)" |
 | DMK-24 | Infográficos animados prontos (`contador`, `barra`, `linha`, `imagem`, `etiqueta`, `grifo`, `emoji`), com a marca por variáveis, esquema de parâmetros validado no projeto, o atalho `infographic` na composição em HTML, `dmaker infographics`, `list_infographics`, `add_infographic` e a tela **Infográficos**; o modelo `explicativo` aceita um infográfico por assunto | "Pôr um infográfico animado no vídeo" |
 | DMK-26 | Animação em HTML sobre o vídeo (`type: "html"`): HTML, CSS e JavaScript, com three.js e Lottie, desenhados quadro a quadro com fundo transparente; `dmaker html frame`, `render_html_frame`, `add_html_overlay` e `dmaker setup --html` | "Pôr uma animação em HTML sobre o vídeo" |
@@ -4575,7 +4736,7 @@ Esta seção é **gerada**: os quatro blocos abaixo são reescritos por `dmaker 
 
 <!-- dmaker:gerado cli -->
 
-São 155 comandos. `dmaker COMANDO --help` mostra o mesmo texto na tela, com a versão instalada.
+São 161 comandos. `dmaker COMANDO --help` mostra o mesmo texto na tela, com a versão instalada.
 
 #### Comandos avulsos
 
@@ -4613,6 +4774,8 @@ São 155 comandos. `dmaker COMANDO --help` mostra o mesmo texto na tela, com a v
   - `--out` CAMINHO
 - **`dmaker clean`**: Limpa o cache de trechos intermediários (cache/mez), proxies de prévia (cache/proxy), formas de onda (cache/waveform), os espectrogramas (cache/spectrogram), o áudio da prévia da linha do tempo (cache/preview-audio), os itens de áudio com efeitos aplicados (cache/audio-fx), os sons gerados (cache/generated) e os quadros que o editor pede ao pipeline (cache/frames).
   - `--jobs` / `--no-jobs`: Apaga também cache/jobs (grafos, ASS, áudio de transcrição).
+  - `--images`: Apaga também as imagens geradas (cache/images): cada uma custa minutos para gerar de novo.
+  - `--openvino`: Apaga também o cache de compilação do OpenVINO (cache/openvino): a próxima carga do gerador de imagem compila de novo, minutos.
 - **`dmaker cuts NAME`**: Lista o que o autocut removeu do projeto (tempo na gravação original e motivo).
 - **`dmaker doctor`**: Verifica FFmpeg, fontes, marcas e dependências opcionais; com --offline, o que falta para usar sem internet.
   - `--hw` / `--no-hw`: Testa encoders de hardware (nvenc/amf/qsv). (ligada por padrão)
@@ -5101,6 +5264,20 @@ Composições em HTML: confere um quadro de uma composição antes de renderizar
   - `--data` TEXTO: Dados para a página (dmaker.data), em JSON.
   - `--background` TEXTO: Cor lisa por baixo, para ver o transparente (ex.: #808080).
 
+#### dmaker image
+
+Imagens geradas a partir de uma descrição, no computador e sem internet (precisa do extra `imagem` e do modelo).
+
+- **`dmaker image generate DESCRIPTION`**: Gera imagens a partir de uma descrição. Cada imagem leva minutos; a mesma geração volta do cache.
+  - `--format` TEXTO: Formato da imagem: 9:16, 1:1, 4:5, 16:9 (perto de 1 megapixel). (padrão 9:16)
+  - `--seed` NÚMERO: Semente: a mesma descrição com a mesma semente dá a mesma imagem. (padrão 1)
+  - `--variations` NÚMERO: Quantas imagens gerar (de 1 a 4; as sementes seguem em sequência). (padrão 1)
+  - `--portrait`: Põe a descrição no molde do retrato da persona realista (de frente, cintura para cima, luz uniforme).
+  - `--steps` NÚMERO: Passos da difusão (o modelo é destilado para 4). (padrão 4)
+  - `--out-dir` CAMINHO: Pasta de saída (padrão: output/imagens).
+  - `--translate` / `--no-translate`: Traduz a descrição para o inglês antes de gerar (o gerador acerta bem mais os detalhes em inglês). --no-translate manda o texto como veio. (ligada por padrão)
+  - `--english` TEXTO: O texto em inglês já pronto: vai ao modelo como está, sem tradução (a descrição continua nos metadados).
+
 #### dmaker infographics
 
 Infográficos prontos (contador, barra, linha, imagem, etiqueta, grifo, emoji): lista, vê um quadro e põe no projeto.
@@ -5185,6 +5362,31 @@ Modelos de IA em cache/models: ver o que está baixado e quanto ocupa, baixar, a
   - `--yes`: Apaga sem perguntar.
 - **`dmaker models remove MODEL_ID`**: Apaga o modelo do disco, dizendo antes quais funções dependem dele.
   - `--yes`: Apaga sem perguntar.
+
+#### dmaker persona
+
+Personas: personagens reutilizáveis (ilustrados 2D, personagens 3D e fotos que falam) que falam no vídeo, em tela cheia ou num canto.
+
+- **`dmaker persona create NAME`**: Cria uma persona.
+  - `--kind` TEXTO: Tipo: 2d (ilustrada), 3d (personagem 3D) ou realistic (uma foto que fala). (padrão 2d)
+  - `--voice` TEXTO: Id da voz (veja `dmaker voice list`).
+  - `--photo` CAMINHO: A foto da persona realista (.jpg ou .png, lado menor de pelo menos 512 px).
+  - `--skin` TEXTO: Tom de pele, #RRGGBB.
+  - `--hair-color` TEXTO: Cor do cabelo, #RRGGBB.
+  - `--hair-style` TEXTO: Estilo do cabelo: short, long ou bun.
+  - `--eye-color` TEXTO: Cor dos olhos, #RRGGBB.
+  - `--outfit-color` TEXTO: Cor da roupa, #RRGGBB.
+- **`dmaker persona edit PERSONA_ID`**: Muda o nome, a voz ou a aparência de uma persona sua (só o que for dado muda).
+  - `--name` TEXTO: Novo nome.
+  - `--voice` TEXTO: Nova voz (id da biblioteca).
+  - `--skin` TEXTO: Tom de pele, #RRGGBB.
+  - `--hair-color` TEXTO: Cor do cabelo, #RRGGBB.
+  - `--hair-style` TEXTO: Estilo do cabelo: short, long ou bun.
+  - `--eye-color` TEXTO: Cor dos olhos, #RRGGBB.
+  - `--outfit-color` TEXTO: Cor da roupa, #RRGGBB.
+- **`dmaker persona list`**: Lista as personas: as prontas e as suas.
+- **`dmaker persona remove PERSONA_ID`**: Apaga uma persona sua. As prontas não podem ser apagadas.
+- **`dmaker persona show PERSONA_ID`**: Mostra uma persona: aparência, voz e o que ela sabe fazer (expressões e gestos).
 
 #### dmaker release
 
@@ -5326,7 +5528,7 @@ Fila de narrações longas (audiobook, vários roteiros): roda em segundo plano 
 
 <!-- dmaker:gerado mcp -->
 
-São 87 ferramentas. Um asterisco (\*) marca o parâmetro obrigatório. O texto completo de cada uma vem do próprio servidor (`dmaker mcp`).
+São 93 ferramentas. Um asterisco (\*) marca o parâmetro obrigatório. O texto completo de cada uma vem do próprio servidor (`dmaker mcp`).
 
 - **`dmaker_guide`**: Manual de operação do DMaker: fluxo, referência da spec e regras da marca.
   Sem parâmetros.
@@ -5476,6 +5678,18 @@ São 87 ferramentas. Um asterisco (\*) marca o parâmetro obrigatório. O texto 
   Parâmetros: `path`\* (texto), `check_audio` (sim ou não, padrão não).
 - **`pronunciation`**: Dicionário de pronúncia da narração: como a voz fala cada termo (ex.: DMaker -> Di-mêiker). action = list | add | remove.
   Parâmetros: `action`\* ("list" ou "add" ou "remove"), `term` (texto), `spoken` (texto), `brand` (texto), `language` (texto, padrão pt).
+- **`list_personas`**: Personas: personagens reutilizáveis que falam no vídeo.
+  Sem parâmetros.
+- **`get_persona`**: Mostra uma persona: aparência, voz, expressões e gestos.
+  Parâmetros: `persona_id`\* (texto).
+- **`create_persona`**: Cria uma persona.
+  Parâmetros: `name`\* (texto), `kind` (texto, padrão 2d), `voice` (texto), `appearance` (objeto), `photo` (texto).
+- **`edit_persona`**: Muda uma persona sua: name, voice e/ou appearance (só os campos dados mudam).
+  Parâmetros: `persona_id`\* (texto), `name` (texto), `voice` (texto), `appearance` (objeto).
+- **`remove_persona`**: Apaga uma persona sua (as prontas não podem ser apagadas).
+  Parâmetros: `persona_id`\* (texto).
+- **`generate_image`**: Gera uma imagem a partir de uma descrição em texto, no computador e sem internet (FLUX.2 klein 4B no vídeo integrado Intel; precisa do extra `imagem` e de `dmaker models download gerador-imagem`).
+  Parâmetros: `description`\* (texto), `format` (texto, padrão 9:16), `portrait` (sim ou não, padrão não), `seed` (inteiro, padrão 1), `variations` (inteiro, padrão 1), `steps` (inteiro, padrão 4), `output_dir` (texto), `wait_seconds` (número, padrão 0), `english` (texto), `translate` (sim ou não, padrão sim).
 - **`narrate_into_project`**: Receita: narra um roteiro e já o põe no projeto, em uma chamada (no lugar de edit_project para audio.narration, edit_project para as legendas e validate_project).
   Parâmetros: `name_or_path`\* (texto), `text`\* (texto), `voice` (texto), `start` (número, padrão 0.0), `language` (texto, padrão pt), `speed` (número, padrão 1.0), `seed` (inteiro), `captions` (sim ou não, padrão sim).
 - **`cut_pauses_and_caption`**: Receita: corta as pausas, os vícios e as repetições de uma gravação falada E deixa a legenda pronta, em uma chamada que espera o fim (no lugar de autocut, job_status e list_cuts).
@@ -5509,7 +5723,7 @@ São 87 ferramentas. Um asterisco (\*) marca o parâmetro obrigatório. O texto 
 
 <!-- dmaker:gerado spec -->
 
-São 94 blocos e 780 campos. Cada bloco aparece com os campos que ele aceita; um campo fora desta lista é recusado na validação.
+São 99 blocos e 826 campos. Cada bloco aparece com os campos que ele aceita; um campo fora desta lista é recusado na validação.
 
 #### Project
 
@@ -5524,9 +5738,9 @@ A raiz do `spec.json`.
 | `theme` | objeto | nenhum | Tema montado na hora, no lugar de uma marca instalada. |
 | `sources` | mapa de `SourceRef` | vazio | Fontes de uma sessão multicâmera, por nome. |
 | `master` | texto | nenhum | Fonte que é o relógio principal da sessão (a primeira, se vazio). |
-| `timeline` | lista de `ClipSegment` ou `ImageSegment` ou `CardSegment` | vazio | Os trechos do vídeo, em ordem (clipe, imagem ou cartão); só um projeto com saída de áudio pode ficar sem nenhum. |
+| `timeline` | lista de `ClipSegment` ou `ImageSegment` ou `CardSegment` ou `PersonaSegment` | vazio | Os trechos do vídeo, em ordem (clipe, imagem ou cartão); só um projeto com saída de áudio pode ficar sem nenhum. |
 | `look` | texto | nenhum | Acabamento visual pronto, por nome, para todos os trechos. |
-| `overlays` | lista de `TextOverlay` ou `ImageOverlay` ou `ProgressBar` ou `VideoOverlay` ou `AudiogramOverlay` ou `HtmlOverlay` | vazio | Textos, imagens, vídeos (picture-in-picture), barra de progresso, audiograma e animação em HTML por cima da linha do tempo. |
+| `overlays` | lista de `TextOverlay` ou `ImageOverlay` ou `ProgressBar` ou `VideoOverlay` ou `AudiogramOverlay` ou `HtmlOverlay` ou `PersonaOverlay` | vazio | Textos, imagens, vídeos (picture-in-picture), barra de progresso, audiograma e animação em HTML por cima da linha do tempo. |
 | `captions` | `Captions` | nenhum | Legendas: automáticas, de um .srt ou da narração. |
 | `audio` | `AudioSettings` | os valores padrão do bloco | Música, faixas externas, narração, efeitos, volume e normalização. |
 | `multicam` | `MulticamBlock` | nenhum | Bloco de corte automático de cerimônia, expandido por `dmaker plan`. |
@@ -5911,7 +6125,7 @@ Usado em `Project.timeline`.
 
 #### ColorAdjust
 
-Usado em `CardSegment.color`, `ClipSegment.color`, `ImageSegment.color`.
+Usado em `CardSegment.color`, `ClipSegment.color`, `ImageSegment.color`, `PersonaSegment.color`.
 
 | Campo | Tipo | Padrão | O que é |
 | --- | --- | --- | --- |
@@ -6502,6 +6716,87 @@ Usado em `AudioSettings.master_effects`, `AudioTrack.effects`, `ClipSegment.effe
 | `stretch_factor` | número, de 1 a 1000 | 10.0 |  |
 | `time_resolution` | número, de 0.01 a 10 | 0.25 |  |
 
+#### PersonaBackground
+
+Usado em `PersonaSegment.background`.
+
+| Campo | Tipo | Padrão | O que é |
+| --- | --- | --- | --- |
+| `color` | texto | nenhum | Ajuste de cor e efeitos de acabamento. |
+| `image` | texto | nenhum |  |
+| `clip` | texto | nenhum |  |
+| `clip_start` | número, mínimo 0 | 0.0 |  |
+
+#### PersonaMark
+
+Usado em `PersonaOverlay.marks`, `PersonaSegment.marks`.
+
+| Campo | Tipo | Padrão | O que é |
+| --- | --- | --- | --- |
+| `at` | número, mínimo 0 | obrigatório |  |
+| `expression` | texto | nenhum |  |
+| `gesture` | texto | nenhum |  |
+
+#### PersonaOverlay
+
+Usado em `Project.overlays`.
+
+| Campo | Tipo | Padrão | O que é |
+| --- | --- | --- | --- |
+| `type` | `"persona"` | `persona` | Tipo do item: escolhe qual dos blocos vale. |
+| `persona` | texto | obrigatório |  |
+| `speech` | `PersonaSpeech` | obrigatório |  |
+| `start` | número, mínimo 0 | 0.0 |  |
+| `end` | número, mínimo 0 | nenhum |  |
+| `position` | `"top-left"` ou `"top-right"` ou `"bottom-left"` ou `"bottom-right"` ou `"top"` ou `"bottom"` ou `"center"` | `bottom-right` |  |
+| `x` | número, de 0 a 1 | nenhum | Posição horizontal do centro, de 0 a 1 (use junto de `y`). |
+| `y` | número, de 0 a 1 | nenhum | Posição vertical do centro, de 0 a 1 (use junto de `x`). |
+| `width` | número, maior que 0, até 1 | 0.34 |  |
+| `aspect` | texto | `3:4` |  |
+| `margin` | número, mínimo 0 | 40 |  |
+| `background` | texto | nenhum |  |
+| `shape` | `"rect"` ou `"rounded"` ou `"circle"` | `rounded` |  |
+| `radius` | número, de 0 a 0.5 | 0.08 |  |
+| `fade` | número, mínimo 0 | 0.25 |  |
+| `expression` | texto | `neutral` |  |
+| `marks` | lista de `PersonaMark` | vazio |  |
+
+#### PersonaSegment
+
+Usado em `Project.timeline`.
+
+| Campo | Tipo | Padrão | O que é |
+| --- | --- | --- | --- |
+| `label` | texto | nenhum | Rótulo que aparece na linha do tempo da interface. |
+| `transition` | `Transition` | nenhum | Como o item entra, vindo do anterior. |
+| `fade_in` | número, mínimo 0 | 0.0 | Entrada gradual, em segundos. |
+| `fade_out` | número, mínimo 0 | 0.0 | Saída gradual, em segundos. |
+| `reframe` | `Reframe` | os valores padrão do bloco | Como o vídeo ou a imagem é ajustado ao formato de saída. |
+| `color` | `ColorAdjust` | os valores padrão do bloco | Ajuste de cor e efeitos de acabamento. |
+| `look` | texto | nenhum | Look do trecho: vence o do projeto, e `nenhum` desliga o do projeto. |
+| `type` | `"persona"` | `persona` | Tipo do item: escolhe qual dos blocos vale. |
+| `persona` | texto | obrigatório |  |
+| `speech` | `PersonaSpeech` | obrigatório |  |
+| `duration` | número, maior que 0 | nenhum |  |
+| `tail` | número, de 0 a 5 | 0.5 |  |
+| `expression` | texto | `neutral` |  |
+| `marks` | lista de `PersonaMark` | vazio |  |
+| `background` | `PersonaBackground` | os valores padrão do bloco |  |
+
+#### PersonaSpeech
+
+Usado em `PersonaOverlay.speech`, `PersonaSegment.speech`.
+
+| Campo | Tipo | Padrão | O que é |
+| --- | --- | --- | --- |
+| `text` | texto | nenhum |  |
+| `audio` | texto | nenhum |  |
+| `language` | texto | `pt` |  |
+| `speed` | número, de 0.5 a 2 | 1.0 |  |
+| `instruct` | texto | nenhum |  |
+| `seed` | inteiro | nenhum |  |
+| `volume` | número, de 0 a 4 | 1.0 |  |
+
 #### PhaseRuleSpec
 
 Usado em `MulticamBlock.phases`.
@@ -6560,7 +6855,7 @@ Usado em `Project.overlays`.
 
 #### Reframe
 
-Usado em `CardSegment.reframe`, `ClipSegment.reframe`, `ImageSegment.reframe`.
+Usado em `CardSegment.reframe`, `ClipSegment.reframe`, `ImageSegment.reframe`, `PersonaSegment.reframe`.
 
 | Campo | Tipo | Padrão | O que é |
 | --- | --- | --- | --- |
@@ -6837,7 +7132,7 @@ Usado em `Project.tracks`.
 
 #### Transition
 
-Usado em `CardSegment.transition`, `ClipSegment.transition`, `ImageSegment.transition`, `MulticamBlock.transition_in`.
+Usado em `CardSegment.transition`, `ClipSegment.transition`, `ImageSegment.transition`, `MulticamBlock.transition_in`, `PersonaSegment.transition`.
 
 | Campo | Tipo | Padrão | O que é |
 | --- | --- | --- | --- |

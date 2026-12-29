@@ -11,6 +11,15 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Literal
 
+from ..media.ditto_models import EXPECTED_SIZE as PERSONA_REALISTA_SIZE
+from ..media.ditto_models import FILES as PERSONA_REALISTA_FILES
+from ..media.ditto_models import MODEL_FOLDER as PERSONA_REALISTA_FOLDER
+from ..media.ditto_models import MODEL_ID as PERSONA_REALISTA_ID
+from ..media.ditto_models import OPENVINO_FOLDER as PERSONA_REALISTA_IR
+from ..media.image_models import EXPECTED_SIZE as GERADOR_IMAGEM_SIZE
+from ..media.image_models import MODEL_FOLDER as GERADOR_IMAGEM_FOLDER
+from ..media.image_models import MODEL_ID as GERADOR_IMAGEM_ID
+
 ModelState = Literal["installed", "partial", "absent"]
 
 # Abaixo disso o modelo não está inteiro. 90% e não 100% porque o tamanho esperado é a medida de uma
@@ -195,6 +204,48 @@ REGISTRY: tuple[ModelSpec, ...] = (
         expected_size=131_320_490 + 838,
         required_by=("Troca de voz",),
         fetch="dmaker.pipeline.model_fetchers:fetch_openvoice",
+    ),
+    ModelSpec(
+        id="persona3d-mpfb",
+        name="Personagem 3D (mpfb)",
+        purpose="O personagem 3D pronto das personas: um avatar glTF com esqueleto e visemas, que o TalkingHead anima.",
+        engine="talkinghead",
+        license="CC0 (o avatar); MIT (o TalkingHead que o anima)",
+        paths=("persona3d/mpfb.glb",),
+        expected_size=36_815_920,
+        required_by=("Persona 3D (tela cheia e sobreposta)",),
+        fetch="dmaker.pipeline.model_fetchers:fetch_persona3d",
+    ),
+    ModelSpec(
+        id=PERSONA_REALISTA_ID,
+        name="Persona realista (ditto-talkinghead)",
+        purpose=(
+            "Anima uma foto com a fala (boca, cabeça e piscadas) para a persona realista: os pesos do ditto, "
+            "mais o IR do OpenVINO do warp, que o download gera depois de baixar."
+        ),
+        engine="ditto",
+        license="Apache-2.0",
+        paths=(
+            *(item.relative for item in PERSONA_REALISTA_FILES),
+            f"{PERSONA_REALISTA_FOLDER}/{PERSONA_REALISTA_IR}",
+        ),
+        expected_size=PERSONA_REALISTA_SIZE,
+        required_by=("Persona realista",),
+        fetch="dmaker.pipeline.model_fetchers:fetch_persona_realista",
+    ),
+    ModelSpec(
+        id=GERADOR_IMAGEM_ID,
+        name="Gerador de imagem (FLUX.2 klein 4B, int4)",
+        purpose=(
+            "Gera uma imagem a partir de uma descrição em texto, no computador e sem internet, no vídeo integrado Intel "
+            "(OpenVINO): a foto da persona realista e qualquer imagem no formato do vídeo. Inclui o codificador de texto Qwen3."
+        ),
+        engine="openvino-genai",
+        license="Apache-2.0 (FLUX.2 klein 4B, Black Forest Labs; Qwen3 4B, Alibaba)",
+        paths=(GERADOR_IMAGEM_FOLDER,),
+        expected_size=GERADOR_IMAGEM_SIZE,
+        required_by=("Gerar imagem a partir de uma descrição", "Foto da persona realista pela descrição"),
+        fetch="dmaker.pipeline.model_fetchers:fetch_gerador_imagem",
     ),
     _whisper("tiny", 78_000_000, "O menor e mais rápido, com mais erros."),
     _whisper("base", 148_000_000, "Pequeno e rápido, com alguns erros."),

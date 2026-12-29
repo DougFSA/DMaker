@@ -14,7 +14,8 @@ PYTHON_RELEASE_BASE = (
 )
 TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
 
-# Os extras do pip que o pacote leva (o `dev` não entra).
+# Os extras do pip que o pacote leva (o `dev` não entra). `persona-realista` e `imagem` também ficam de fora: são
+# opcionais (precisam do OpenVINO e de modelos de 2 a 4 GB que o usuário baixa à parte) e o instalador nunca leva esses modelos.
 PACKAGE_EXTRAS = ("voice", "captions", "lote", "agente", "html", "docs")
 
 BinaryOrigin = Literal["pasta", "build"]
